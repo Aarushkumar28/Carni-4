@@ -22,6 +22,12 @@ Local Docker demo (fully offline):
 make demo     # http://localhost:8080
 ```
 
+Probe the Delta India testnet public endpoints (read-only, no credentials):
+
+```bash
+uv run python scripts/check_delta.py --out /tmp/guardian-delta-check.json
+```
+
 ## Layout
 
 - `packages/risk` — pure deterministic risk maths (pricing, scenarios, tail risk, collisions, fingerprint, regime, budget, ladder, confidence).
