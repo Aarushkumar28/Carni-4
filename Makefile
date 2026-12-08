@@ -16,8 +16,9 @@ check-py:
 	$(UV) run ruff check .
 	$(UV) run ruff format --check .
 	@if [ -d packages/risk/guardian_risk ]; then \
-		$(UV) run mypy packages/risk/guardian_risk packages/sim/guardian_sim packages/delta/guardian_delta apps/api/guardian_api scripts; \
+		$(UV) run mypy packages/risk/guardian_risk packages/sim/guardian_sim packages/delta/guardian_delta apps/api/guardian_api; \
 	fi
+	@if [ -d scripts ]; then $(UV) run mypy scripts; fi
 	$(UV) run pytest
 
 check-web:
