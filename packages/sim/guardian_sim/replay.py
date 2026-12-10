@@ -1,0 +1,155 @@
+"""Causal simulated replay: dated fills, daily P&L and deterministic risk calls."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from time import perf_counter
+
+import numpy as np
+
+from guardian_risk.collision import DatedPnL, empirical_collision
+from guardian_risk.context import RiskCache
+from guardian_risk.models import CollisionReport, MarketState, Position, PreviewResult, ShockReplay
+from guardian_risk.preview import preview_candidate
+from guardian_risk.scenarios import ScenarioHistory
+from guardian_risk.snapshot import RiskSnapshot, snapshot
+from guardian_sim.clock import ReplayClock
+from guardian_sim.market import PRESETS, generate_market_path, market_state
+from guardian_sim.strategies import StrategySimulation
+
+
+@dataclass(frozen=True)
+class ReplayTick:
+    """A simulated tick with a base book, candidate books and measured runtime."""
+
+    index: int
+    market: MarketState
+    book: tuple[Position, ...]
+    candidates: dict[str, tuple[Position, ...]]
+    snapshot: RiskSnapshot
+    elapsed_ms: float
+    simulated: bool = True
+
+
+class Replay:
+    """Lazy replay; seek reuses immutable captured ticks, never future observations."""
+
+    def __init__(self, preset: str = "calm_to_spike", seed: int = 42, k: int = 3000) -> None:
+        self.path = generate_market_path(preset, seed)
+        self.seed = seed
+        self.k = k
+        self.clock = ReplayClock(length=len(self.path) * 4)
+        self.account = StrategySimulation()
+        self.cache = RiskCache()
+        self.ticks: list[ReplayTick] = []
+        self._daily: dict[str, list[float]] = {s: [] for s in ("A", "B", "C", "D", "MANUAL")}
+        self._previous_equity = dict.fromkeys(self._daily, 0.0)
+        # Separate seeded prehistory, ending before the replay begins. No future tape.
+        warm_preset = replace(PRESETS[preset], days=60, spike_day=None)
+        self._warm = generate_market_path(warm_preset, seed + 1000)
+        self.budget: float | None = None
+        self.simulated = True
+
+    def _next(self) -> ReplayTick:
+        started = perf_counter()
+        index = len(self.ticks)
+        day, quarter = divmod(index, 4)
+        market = market_state(self.path, day, (quarter + 1) / 4)
+        self.account.step(market, day, self.path.dates[day], self.path.returns["BTC"][:day])
+        # Copy positions: subsequent fills cannot mutate captured books.
+        positions = [p.model_copy(deep=True) for p in self.account.positions]
+        book = tuple(p for p in positions if p.strategy_id in ("A", "B", None))
+        candidates = {s: tuple(p for p in positions if p.strategy_id == s) for s in ("C", "D")}
+        shocks = np.vstack((self._warm.shocks, self.path.shocks[:day]))
+        regimes = self._warm.regimes + self.path.regimes[:day]
+        previous = self.ticks[-1].snapshot.ladder.level if self.ticks else None
+        if self.budget is None:
+            initial = snapshot(
+                book,
+                market,
+                self.seed,
+                k=self.k,
+                history=ScenarioHistory(shocks),
+                history_regimes=regimes,
+                cache=self.cache,
+            )
+            self.budget = max(initial.report.es95 * 2, 1.0)
+        result = snapshot(
+            book,
+            market,
+            self.seed,
+            total_budget=self.budget,
+            previous_ladder=previous,
+            k=self.k,
+            history=ScenarioHistory(shocks),
+            history_regimes=regimes,
+            cache=self.cache,
+        )
+        tick = ReplayTick(
+            index, market, book, candidates, result, (perf_counter() - started) * 1000
+        )
+        self.ticks.append(tick)
+        if quarter == 3:
+            equity = self.account.equity(market)
+            for strategy, value in equity.items():
+                self._daily[strategy].append(value - self._previous_equity[strategy])
+            self._previous_equity = equity
+        return tick
+
+    def at(self, index: int) -> ReplayTick:
+        """Build through an index once, or return the previously captured tick."""
+        if not 0 <= index < self.clock.length:
+            raise ValueError("tick outside replay")
+        while len(self.ticks) <= index:
+            self._next()
+        return self.ticks[index]
+
+    def current(self) -> ReplayTick:
+        return self.at(self.clock.index)
+
+    def finish(self) -> None:
+        self.at(self.clock.length - 1)
+
+    @property
+    def daily(self) -> DatedPnL:
+        """Daily close-to-close net P&L, including flat days and execution costs."""
+        count = len(self._daily["A"])
+        return DatedPnL(self.path.dates[:count], self._daily, self.path.regimes[:count])
+
+    @property
+    def collision(self) -> CollisionReport:
+        return empirical_collision(self.daily)
+
+    @property
+    def spike_tick(self) -> ReplayTick:
+        return self.at(self.path.spike_index * 4 + 3)
+
+    def previews(self) -> list[PreviewResult]:
+        """Add the three worst base-book dated losses to each spike-time preview.
+
+        This retrospective comparison uses each candidate's actual independent
+        daily fill/position stream, including fees, not a fitted hedge proxy.
+        """
+        self.finish()
+        tick = self.spike_tick
+        base_loss = -np.sum([self._daily[s] for s in ("A", "B", "MANUAL")], axis=0)
+        worst = np.argsort(-base_loss, kind="stable")[:3]
+        results = []
+        for candidate in ("C", "D"):
+            preview = preview_candidate(
+                tick.book,
+                tick.candidates[candidate],
+                tick.market,
+                candidate_id=candidate,
+                base=tick.snapshot.context,
+            )
+            shocks = [
+                ShockReplay(
+                    day=self.path.dates[int(i)],
+                    loss_without=float(base_loss[i]),
+                    loss_with=float(base_loss[i] - self._daily[candidate][i]),
+                )
+                for i in worst
+            ]
+            results.append(preview.model_copy(update={"shock_replay": shocks}))
+        return results
