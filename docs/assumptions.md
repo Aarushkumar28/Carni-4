@@ -179,3 +179,7 @@ required one-line reasons.
   IV +10/+20 vol points with BTC and ETH pinned to correlation one. The
   stress-weighted source targets 70% stress rows by default and falls back to
   all history when none was classified stress.
+- **Tail risk:** loss = -(scenario P&L). With k = max(1, ceil((1 - confidence) n)),
+  VaR is the k-th largest loss, ES the mean of the k largest, both floored at
+  zero so a profitable tail is not a risk charge. Marginal ES is the mean loss
+  of each strategy over the same tail set and sums to the unfloored ES.
