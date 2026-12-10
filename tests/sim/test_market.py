@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from datetime import datetime
 
 import numpy as np
@@ -116,3 +117,12 @@ def test_eth_skew_is_invariant_to_btc_price_scale() -> None:
     second = generate_market_path(replace(base, btc_drift=5.0), 42)
     np.testing.assert_array_equal(first.spot["ETH"], second.spot["ETH"])
     np.testing.assert_array_equal(first.atm_iv["ETH"], second.atm_iv["ETH"])
+
+
+def test_intraday_timestamps_and_market_signatures_are_unique() -> None:
+    from guardian_risk.context import market_signature
+
+    path = generate_market_path("calm_to_spike", 42)
+    ticks = [market_state(path, i, f) for i in range(3) for f in (0.01, 0.1, 0.25, 0.5, 0.75, 1.0)]
+    assert all(a.ts < b.ts for a, b in itertools.pairwise(ticks))
+    assert len({market_signature(tick) for tick in ticks}) == len(ticks)

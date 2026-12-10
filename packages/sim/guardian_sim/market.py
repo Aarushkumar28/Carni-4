@@ -348,7 +348,6 @@ def market_state(path: MarketPath, index: int, fraction: float = 1.0) -> MarketS
     if fraction == 1.0:
         spot = {key: float(values[index]) for key, values in path.spot.items()}
         iv = {key: float(values[index]) for key, values in path.atm_iv.items()}
-        hour = INTRADAY_HOURS[-1]
     else:
         spot = {}
         iv = {}
@@ -369,8 +368,7 @@ def market_state(path: MarketPath, index: int, fraction: float = 1.0) -> MarketS
             )
             current_iv = float(path.atm_iv[underlying][index])
             iv[underlying] = previous_iv + fraction * (current_iv - previous_iv)
-        hour = INTRADAY_HOURS[min(int(fraction * len(INTRADAY_HOURS)), len(INTRADAY_HOURS) - 1)]
-    ts = datetime.combine(path.dates[index], time(hour=hour), tzinfo=UTC)
+    ts = datetime.combine(path.dates[index], time(), tzinfo=UTC) + timedelta(days=fraction)
     return MarketState(ts=ts, spot=spot, atm_iv=iv, rate=path.rate)
 
 
