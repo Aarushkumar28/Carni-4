@@ -253,21 +253,68 @@ required one-line reasons.
 - **Performance:** `build_pnl_matrix` is vectorised across scenarios (one
   Black-Scholes call per position instead of one per scenario), and
   `bootstrap_ci` resamples in chunks with `np.partition` instead of a Python
-  loop. At K=3000, seed 11, snapshot dropped from about 2.5 s to about 50 ms and
-  a cached preview from about 4.8 s to about 8 ms on the development machine.
-  `RiskCache` is an explicit object keyed by book hash + seed + scenario digest,
-  not module-global state; a caller that wants reuse passes the same cache or
-  the `RiskContext` from a snapshot. Interactive paths may use K=1000; the
-  checkpoint uses K=3000.
+  loop. At K=3000, seed 11, snapshot dropped from about 2.5 s to about 51 ms and
+  a cached preview with a candidate from about 4.8 s to about 9.5 ms. At
+  K=10,000 the same paths take about 160 ms and 28 ms. `RiskCache` is an
+  explicit object keyed by book hash + market hash + seed + scenario digest, not
+  module-global state; a caller that wants reuse passes the same cache or the
+  `RiskContext` from a snapshot. Interactive paths may use K=1000; checkpoints
+  use K=3000 and the K=10,000 run is the headroom check.
+- **Proxy exposure units:** the proxy P&L is quoted in relative returns
+  (`spot_beta * r`), so its dollar delta is
+  `spot_beta * multiplier * size` with no extra spot factor, and its dollar
+  gamma per 1% relative move is `abs_spot_beta * multiplier * size * 0.01`.
+  Tests assert that the exposure vector matches the P&L the proxy actually
+  produces for small spot and IV shocks.
+- **Preview base validation:** when a caller passes `base`, the book, market and
+  scenario set must match the context, otherwise `preview_candidate` raises
+  instead of silently mixing markets or ignoring a different scenario set. This
+  keeps `es_before` an exact snapshot number, not a number from a stale context.
+- **Empirical collision (optional):** `empirical_collision(DatedPnL(...))` takes
+  dated P&L observations per strategy plus one regime label per day and returns
+  the same `CollisionReport` shape with calm and stress correlation, jump and
+  joint-tail fraction per pair. It reuses the scenario scoring formula without
+  exposures (`0.7 stress_rho+ + 0.3 calm_rho+`); a regime with fewer than three
+  observations reports zero correlation. It is not wired to the API yet; Phase 2
+  will feed it replayed daily P&L.
+- **Non-finite inputs:** `var_es` and `bootstrap_ci` reject NaN and infinite
+  losses with `ValueError` rather than propagating them into JSON.
 - **Ladder and MANUAL:** a MANUAL budget breach produces a separate
   `manual_breach` flag and `manual_reason` text on the ladder decision. It is
   never added to `targets`, never scaled, and never auto-executed. Strategy
-  targets are still chosen only from non-MANUAL positive contributors.
+  targets are still chosen only from non-MANUAL positive contributors. When
+  MANUAL has zero allocated budget the reason says "no allocated budget" rather
+  than printing "inf%".
 - **Fingerprint:** rules-only for now; no clustering or model inference.
   Archetype scores count deterministic evidence from the strategy's exposure
   vector (short/long vega and gamma, dominant net delta, positive theta with
   small gamma/vega, gross leverage) and are softmax-normalised into a
   distribution. `top_factors` quotes the rules that fired and `confidence` is
-  `0.5 + 0.5 * (p_top - p_second)`. Clustering remains the Phase 2 upgrade;
-  the rule path is the documented fallback.
+  `0.5 + 0.5 * (p_top - p_second)`. A strategy with no evidence at all (for
+  example a zero-size leg) gets a uniform distribution, zero confidence and the
+  factor "flat exposure: no archetype evidence" instead of being labelled
+  directional. Clustering remains the Phase 2 upgrade; the rule path is the
+  documented fallback.
+
+## Hostile review (Phase 1 wrap-up)
+
+Every item below was exercised with real code. High and medium findings were
+fixed tests-first; no low finding was deferred.
+
+| # | Probe | Severity | Status |
+|---|---|---|---|
+| 1 | preview ES before vs snapshot | high if broken | passed: exact match with and without `base`, including a reused strategy id |
+| 2 | stale or colliding `RiskCache` entry | high if broken | passed; key now also hashes spot, IV, rate and timestamp |
+| 3 | proxy exposure vs its P&L | medium | fixed: dollar delta no longer carries a spurious spot factor; delta/vega agree with repriced P&L |
+| 4 | pair with \|rho\| = 1 | medium if broken | passed across seeds 1-7 and K in {30, 60, 200, 800}; identical strategies still reach 1 |
+| 5 | `rank_candidates` ties, empty and bad ids | medium if broken | passed: stable id tie-break, neutral empty candidate, invalid id raises |
+| 6 | MANUAL ladder edges | low | fixed: zero allocation reads "no allocated budget"; no MANUAL leg and MANUAL-only book do not crash |
+| 7 | fingerprint distribution | low | fixed: flat strategy is uniform with zero confidence, not directional |
+| 8 | K=10,000 performance | low | passed: 160 ms snapshot, 28 ms cached preview |
+| 9 | cross-process determinism | high if broken | passed: identical SHA-256 of the report in two fresh processes |
+| 10 | loss convention edges | low | fixed: non-finite inputs raise; k=1, profitable tails and confidence bounds behave as documented |
+
+A stale `base` from a different market or scenario set was an additional
+medium finding during the review: it silently returned the old book's ES. It is
+now rejected with `ValueError`, with tests.
 

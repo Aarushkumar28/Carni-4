@@ -233,8 +233,11 @@ def exposure_vectors(
             params = instrument.proxy
             if params is None:
                 raise ValueError("proxy instrument requires proxy parameters")
-            dollar_delta = params.spot_beta * spot * multiplier * size
-            dollar_gamma = params.abs_spot_beta * spot * multiplier * size * 0.01
+            # The proxy P&L is quoted in relative returns, so dollar delta is
+            # spot_beta * multiplier * size with no spot factor. Gamma is the
+            # change in dollar delta per 1% relative move.
+            dollar_delta = params.spot_beta * multiplier * size
+            dollar_gamma = params.abs_spot_beta * multiplier * size * 0.01
             dollar_vega = params.iv_beta * multiplier * size * 0.01
             theta = 0.0
         else:

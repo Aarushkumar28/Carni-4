@@ -159,3 +159,12 @@ def test_pnl_matrix_rejects_shape_mismatch() -> None:
             scenario_labels=("x", "y", "z"),
             horizon_days=1.0,
         )
+
+
+@pytest.mark.parametrize("bad", [np.inf, -np.inf, np.nan])
+def test_var_es_and_bootstrap_reject_non_finite_losses(bad: float) -> None:
+    losses = np.array([1.0, bad])
+    with pytest.raises(ValueError, match="finite"):
+        var_es(losses)
+    with pytest.raises(ValueError, match="finite"):
+        bootstrap_ci(losses, n_boot=10)

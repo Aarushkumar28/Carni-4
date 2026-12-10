@@ -188,8 +188,8 @@ def var_es(losses: FloatArray, confidence: float = 0.95) -> VarEs:
     values = np.asarray(losses, dtype=np.float64)
     if values.size == 0:
         raise ValueError("losses must not be empty")
-    if np.any(np.isnan(values)):
-        raise ValueError("losses must not contain NaN")
+    if np.any(~np.isfinite(values)):
+        raise ValueError("losses must be finite")
     n = int(values.size)
     k = _tail_size(n, confidence)
     worst = np.sort(values)[::-1][:k]

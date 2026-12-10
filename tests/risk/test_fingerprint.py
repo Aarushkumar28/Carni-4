@@ -6,7 +6,7 @@ import pytest
 from fixtures import demo_book, market
 
 from guardian_risk.fingerprint import fingerprint_book, strategy_fingerprint
-from guardian_risk.models import Archetype
+from guardian_risk.models import Archetype, Instrument, InstrumentKind, Position
 
 WEIGHTS = {
     "s-btc-short-vol": 4.0,
@@ -77,3 +77,15 @@ def test_unknown_strategy_raises() -> None:
 def test_blank_strategy_id_raises() -> None:
     with pytest.raises(ValueError, match="strategy_id"):
         strategy_fingerprint("  ", demo_book(), market())
+
+
+def test_flat_strategy_is_uniform_with_zero_confidence_not_directional() -> None:
+    instrument = Instrument(
+        symbol="BTCUSD", underlying="BTC", kind=InstrumentKind.PERP, multiplier=1.0
+    )
+    flat = [Position(strategy_id="z", instrument=instrument, size=0.0, avg_price=100_000)]
+    fp = fingerprint_book(flat, market(), {"z": 100_000})["z"]
+    assert max(fp.probs.items(), key=lambda item: item[1])[0] is not Archetype.DIRECTIONAL
+    assert all(prob == pytest.approx(1.0 / len(Archetype)) for prob in fp.probs.values())
+    assert fp.confidence == 0.0
+    assert fp.top_factors == ["flat exposure: no archetype evidence"]

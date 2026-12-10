@@ -18,6 +18,7 @@ from guardian_risk.context import (
     RiskCache,
     RiskContext,
     build_context,
+    scenario_signature,
 )
 from guardian_risk.ledger import exposure_vectors, resolve_strategy_id
 from guardian_risk.models import MarketState, Position, PreviewResult
@@ -73,8 +74,15 @@ def preview_candidate(
             history_regimes=history_regimes,
             cache=cache,
         )
-    elif tuple(positions) != base.positions:
-        raise ValueError("base context was built for a different book")
+    else:
+        if tuple(positions) != base.positions:
+            raise ValueError("base context was built for a different book")
+        if market != base.market:
+            raise ValueError("base context was built for a different market")
+        if scenarios is not None and scenario_signature(scenarios) != scenario_signature(
+            base.scenarios
+        ):
+            raise ValueError("base context was built for different scenarios")
 
     es_before = var_es(base.pnl.losses(), confidence).es
     pnl_after = base.with_candidate(cand)

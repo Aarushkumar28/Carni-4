@@ -10,6 +10,7 @@ from guardian_risk.context import (
     RiskCache,
     book_signature,
     build_context,
+    market_signature,
     scenario_signature,
 )
 
@@ -65,7 +66,32 @@ def test_cache_validates_max_entries() -> None:
 
 def test_book_signature_is_order_independent() -> None:
     book = demo_book()
-    assert book_signature(book, market()) == book_signature(list(reversed(book)), market())
+    assert book_signature(book) == book_signature(list(reversed(book)))
+
+
+def test_market_signature_changes_with_spot_iv_and_rate() -> None:
+    base = market()
+    variants = (
+        base.model_copy(update={"spot": {**base.spot, "BTC": base.spot["BTC"] + 1.0}}),
+        base.model_copy(update={"atm_iv": {**base.atm_iv, "BTC": base.atm_iv["BTC"] + 0.01}}),
+        base.model_copy(update={"rate": base.rate + 0.001}),
+    )
+    signature = market_signature(base)
+    assert all(market_signature(variant) != signature for variant in variants)
+
+
+def test_cache_key_changes_when_only_the_market_changes() -> None:
+    cache = RiskCache()
+    scenarios = demo_scenarios(k=100, seed=3)
+    base = market()
+    moved = base.model_copy(update={"spot": {**base.spot, "BTC": base.spot["BTC"] * 1.1}})
+    first = build_context(demo_book(), base, 3, scenarios=scenarios, cache=cache)
+    second = build_context(demo_book(), moved, 3, scenarios=scenarios, cache=cache)
+    assert first.cache_key != second.cache_key
+    assert first.pnl is not second.pnl
+    assert first.es().es != second.es().es
+    assert cache.hits == 0
+    assert cache.misses == 2
 
 
 def test_scenario_signature_changes_with_seed() -> None:

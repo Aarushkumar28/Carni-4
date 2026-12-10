@@ -75,7 +75,9 @@ def strategy_fingerprint(
 
     short_evidence = 2.0 * (vega < 0) + 2.0 * (gamma < 0) + 0.5 * (theta > 0)
     long_evidence = 2.0 * (vega > 0) + 2.0 * (gamma > 0)
-    directional_evidence = 2.0 if abs(delta) >= 0.5 * (abs(gamma) + abs(vega) + abs(theta)) else 0.0
+    directional_evidence = (
+        2.0 if delta != 0.0 and abs(delta) >= 0.5 * (abs(gamma) + abs(vega) + abs(theta)) else 0.0
+    )
     carry_evidence = (
         2.0 if theta > 0 and abs(gamma) <= abs(theta) and abs(vega) <= abs(theta) else 0.0
     )
@@ -107,6 +109,15 @@ def strategy_fingerprint(
         factors.append(f"positive theta {theta:,.2f}/day")
     if leverage > 1.0:
         factors.append(f"gross leverage {leverage:.1f}x")
+
+    if not factors:
+        uniform = {archetype: 1.0 / len(Archetype) for archetype in Archetype}
+        return Fingerprint(
+            strategy_id=strategy_id,
+            probs=uniform,
+            confidence=0.0,
+            top_factors=["flat exposure: no archetype evidence"],
+        )
 
     return Fingerprint(
         strategy_id=strategy_id,

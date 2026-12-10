@@ -109,7 +109,7 @@ def scenario_set_for(
     )
 
 
-def _book_payload(positions: Iterable[Position], market: MarketState) -> str:
+def _book_payload(positions: Iterable[Position]) -> str:
     rows = sorted(
         (position.model_dump(mode="json") for position in positions),
         key=lambda row: (
@@ -119,16 +119,23 @@ def _book_payload(positions: Iterable[Position], market: MarketState) -> str:
             float(row["avg_price"]),
         ),
     )
-    return json.dumps(
-        {"market": market.model_dump(mode="json"), "positions": rows},
-        sort_keys=True,
-        default=str,
-    )
+    return json.dumps({"positions": rows}, sort_keys=True, default=str)
 
 
-def book_signature(positions: Iterable[Position], market: MarketState) -> str:
-    """Stable SHA-256 over the book and market, independent of input order."""
-    return hashlib.sha256(_book_payload(positions, market).encode()).hexdigest()
+def book_signature(positions: Iterable[Position]) -> str:
+    """Stable SHA-256 over the book, independent of input order."""
+    return hashlib.sha256(_book_payload(positions).encode()).hexdigest()
+
+
+def market_signature(market: MarketState) -> str:
+    """Stable SHA-256 over spot, IV, rate and timestamp.
+
+    The P&L matrix depends on the market as well as the book and scenarios, so
+    the cache key must include it. Hashing the whole serialised state means a
+    change to any pricing input forces a miss instead of a stale hit.
+    """
+    payload = json.dumps(market.model_dump(mode="json"), sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def scenario_signature(scenarios: ScenarioSet) -> str:
@@ -150,7 +157,7 @@ def scenario_signature(scenarios: ScenarioSet) -> str:
 
 @dataclass
 class RiskCache:
-    """Bounded P&L cache keyed by book hash, seed and scenario digest."""
+    """Bounded P&L cache keyed by book hash, market hash, seed and scenario digest."""
 
     max_entries: int = 8
     _store: dict[str, PnLMatrix] = field(default_factory=dict)
@@ -257,7 +264,10 @@ def build_context(
             history=history,
             history_regimes=history_regimes,
         )
-    cache_key = f"{book_signature(positions, market)}:{seed}:{scenario_signature(scenarios)}"
+    cache_key = (
+        f"{book_signature(positions)}:{market_signature(market)}:{seed}:"
+        f"{scenario_signature(scenarios)}"
+    )
     pnl = cache.get(cache_key) if cache is not None else None
     if pnl is None:
         pnl = build_pnl_matrix(positions, market, scenarios)
@@ -281,6 +291,7 @@ __all__ = [
     "RiskContext",
     "book_signature",
     "build_context",
+    "market_signature",
     "regimes_from_shocks",
     "scenario_set_for",
     "scenario_signature",

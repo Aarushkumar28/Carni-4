@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from math import isfinite
 
 from guardian_risk.budgets import BudgetReport, StrategyBudget, build_budgets
 from guardian_risk.ledger import MANUAL_STRATEGY_ID, resolve_strategy_id
@@ -332,8 +333,15 @@ def _manual_suggestion(budgets: BudgetReport) -> tuple[bool, str]:
     )
     if manual is None or not manual.breached:
         return False, ""
+    if manual.budget <= 0:
+        return True, (
+            f"MANUAL has no allocated budget and used {manual.used:,.0f}; "
+            "manual review suggested, never auto-reduced"
+        )
+    utilization = manual.utilization
+    utilization_text = f"{utilization:.0%}" if isfinite(utilization) else "unbounded"
     return True, (
-        f"MANUAL uses {manual.utilization:.0%} of its own budget "
+        f"MANUAL uses {utilization_text} of its own budget "
         f"({manual.used:,.0f} of {manual.budget:,.0f}); manual review suggested, "
         "never auto-reduced"
     )

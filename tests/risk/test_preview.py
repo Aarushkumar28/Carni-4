@@ -155,6 +155,34 @@ def test_preview_rejects_a_base_for_a_different_book() -> None:
         )
 
 
+def test_preview_rejects_a_base_for_a_different_market() -> None:
+    scenarios = demo_scenarios(k=100, seed=3)
+    snap = snapshot(demo_book(), market(), seed=3, k=100, scenarios=scenarios)
+    moved = market().model_copy(
+        update={
+            "spot": {"BTC": market().spot["BTC"] * 1.1, "ETH": market().spot["ETH"]},
+            "atm_iv": {"BTC": 0.7, "ETH": 0.9},
+        }
+    )
+    with pytest.raises(ValueError, match="different market"):
+        preview_candidate(demo_book(), [], moved, scenarios, "s-empty", 0.0, base=snap.context)
+
+
+def test_preview_rejects_scenarios_that_disagree_with_the_base() -> None:
+    scenarios = demo_scenarios(k=100, seed=3)
+    snap = snapshot(demo_book(), market(), seed=3, k=100, scenarios=scenarios)
+    with pytest.raises(ValueError, match="different scenarios"):
+        preview_candidate(
+            demo_book(),
+            [],
+            market(),
+            demo_scenarios(k=100, seed=4),
+            "s-empty",
+            0.0,
+            base=snap.context,
+        )
+
+
 def test_rank_candidates_orders_by_change_in_es95() -> None:
     scenarios = demo_scenarios(k=600, seed=11)
     snap = snapshot(demo_book(), market(), seed=11, k=600, scenarios=scenarios)

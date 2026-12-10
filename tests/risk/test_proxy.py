@@ -95,7 +95,7 @@ def test_proxy_pnl_matches_the_documented_formula() -> None:
     np.testing.assert_allclose(values, np.array([9.0, -1.0]))
 
 
-def test_proxy_exposures_have_the_expected_signs() -> None:
+def test_proxy_exposures_have_the_expected_signs_and_units() -> None:
     position = Position(
         strategy_id="s-trend",
         instrument=proxy_instrument(spot_beta=-0.2, abs_spot_beta=4.0, iv_beta=0.5),
@@ -104,10 +104,48 @@ def test_proxy_exposures_have_the_expected_signs() -> None:
     )
     exposure = exposure_vectors([position], market(), allocations={"s-trend": 100_000})[0]
     btc = exposure.by_underlying["BTC"]
-    assert btc.dollar_delta == pytest.approx(-0.2 * 100_000 * 12_000)
-    assert btc.dollar_gamma > 0
-    assert btc.dollar_vega > 0
+    # P&L per unit is dimensionless in the relative move, so dollar delta is
+    # spot_beta * multiplier * size, with no extra spot factor.
+    assert btc.dollar_delta == pytest.approx(-0.2 * 12_000.0)
+    assert btc.dollar_gamma == pytest.approx(4.0 * 12_000.0 * 0.01)
+    assert btc.dollar_vega == pytest.approx(0.5 * 12_000.0 * 0.01)
     assert btc.theta == 0.0
+
+
+def _single_shock(position: Position, shock: list[float]) -> float:
+    scenario_set = ScenarioSet(
+        shocks=np.array([shock], dtype=np.float64),
+        horizon_days=1.0,
+        labels=("one",),
+        regimes=(RegimeState.NORMAL,),
+        source="test",
+    )
+    return float(build_pnl_matrix([position], market(), scenario_set).values[0, 0])
+
+
+def test_proxy_dollar_delta_matches_the_pnl_it_produces() -> None:
+    position = Position(
+        strategy_id="p",
+        instrument=proxy_instrument(spot_beta=1.0, abs_spot_beta=0.0, iv_beta=0.0),
+        size=3.0,
+        avg_price=0.0,
+    )
+    btc = exposure_vectors([position], market(), allocations={"p": 100_000})[0].by_underlying["BTC"]
+    relative = 1e-4
+    pnl = _single_shock(position, [np.log1p(relative), 0.0, 0.0, 0.0])
+    assert pnl == pytest.approx(btc.dollar_delta * relative)
+
+
+def test_proxy_dollar_vega_matches_the_pnl_it_produces() -> None:
+    position = Position(
+        strategy_id="p",
+        instrument=proxy_instrument(spot_beta=0.0, abs_spot_beta=0.0, iv_beta=2.0),
+        size=5.0,
+        avg_price=0.0,
+    )
+    btc = exposure_vectors([position], market(), allocations={"p": 100_000})[0].by_underlying["BTC"]
+    pnl = _single_shock(position, [0.0, 0.0, 0.01, 0.0])
+    assert pnl == pytest.approx(btc.dollar_vega)
 
 
 def test_demo_book_carries_the_proxy_not_a_straddle() -> None:

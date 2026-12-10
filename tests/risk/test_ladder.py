@@ -321,3 +321,18 @@ def test_no_manual_suggestion_when_manual_is_within_budget() -> None:
     assert decision.level is LadderLevel.GREEN
     assert decision.manual_breach is False
     assert decision.manual_reason == ""
+
+
+def test_manual_zero_allocation_reports_no_budget_without_infinity_text() -> None:
+    full = es_of(book())
+    decision = ladder_decision(
+        book(),
+        market(),
+        scenarios(),
+        total_budget=full * 0.9,
+        allocations={**WEIGHTS, MANUAL_STRATEGY_ID: 0.0},
+    )
+    assert decision.manual_breach is True
+    assert "inf" not in decision.manual_reason.lower()
+    assert "no allocated budget" in decision.manual_reason
+    assert MANUAL_STRATEGY_ID not in decision.targets
