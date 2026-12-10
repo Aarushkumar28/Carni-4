@@ -64,6 +64,7 @@ class MarketPreset:
     calm_exit: float = 1.15
     stress_enter: float = 1.50
     stress_exit: float = 1.35
+    simulated: bool = True
 
     def __post_init__(self) -> None:
         if self.days < 10:

@@ -9,6 +9,8 @@ from guardian_sim.replay import Replay
 
 def test_replay_seeking_and_dated_shocks() -> None:
     replay = Replay(seed=42, k=120)
+    assert replay._warm.dates[-1] < replay.path.dates[0]
+    assert replay.path.preset.simulated
     first = replay.at(0)
     assert first.snapshot.report.simulated and first.simulated
     replay.clock.seek(15)

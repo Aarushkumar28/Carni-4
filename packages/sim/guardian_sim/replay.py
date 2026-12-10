@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from time import perf_counter
 
 import numpy as np
@@ -45,7 +46,12 @@ class Replay:
         self._daily: dict[str, list[float]] = {s: [] for s in ("A", "B", "C", "D", "MANUAL")}
         self._previous_equity = dict.fromkeys(self._daily, 0.0)
         # Separate seeded prehistory, ending before the replay begins. No future tape.
-        warm_preset = replace(PRESETS[preset], days=60, spike_day=None)
+        warm_preset = replace(
+            PRESETS[preset],
+            days=60,
+            spike_day=None,
+            start_date=self.path.dates[0] - timedelta(days=60),
+        )
         self._warm = generate_market_path(warm_preset, seed + 1000)
         self.budget: float | None = None
         self.simulated = True
