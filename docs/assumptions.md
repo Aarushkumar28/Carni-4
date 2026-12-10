@@ -195,3 +195,9 @@ required one-line reasons.
 - **Confidence:** HIGH when the bootstrap ES interval width is at most 50% of
   the ES95 point estimate, LOW otherwise. A zero point estimate uses a 1.0
   absolute width tolerance so an empty book reads as high confidence.
+- **Ladder:** utilisation bands are GREEN below 80%, AMBER from 80% to 100% and
+  RED at or above 100%. Exit is asymmetric: RED holds until below 90%, AMBER
+  holds until below 70%, and levels step one at a time. Only strategies with
+  positive marginal ES are scaling targets; MANUAL and hedges are never
+  scaled, and the decision is a suggestion only. The scale solver bisects the
+  largest common scale in [0, 1] that keeps ES95 within budget and verifies it.
