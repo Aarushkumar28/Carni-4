@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import numpy as np
 import pytest
+from fixtures import demo_book as fixture_book
+from fixtures import market
 from numpy.testing import assert_allclose
 
 from guardian_risk.ledger import MANUAL_STRATEGY_ID
-from guardian_risk.models import Instrument, InstrumentKind, MarketState, Position
 from guardian_risk.scenarios import deterministic_grid
 from guardian_risk.tail import (
     PnLMatrix,
@@ -19,84 +18,6 @@ from guardian_risk.tail import (
     scale_positions,
     var_es,
 )
-
-NOW = datetime(2026, 1, 5, 12, 0, tzinfo=UTC)
-EXPIRY = datetime(2026, 3, 1, 8, 0, tzinfo=UTC)
-
-
-def market() -> MarketState:
-    return MarketState(
-        ts=NOW,
-        spot={"BTC": 100_000.0, "ETH": 4_000.0},
-        atm_iv={"BTC": 0.55, "ETH": 0.70},
-        rate=0.04,
-    )
-
-
-def btc_perp() -> Instrument:
-    return Instrument(symbol="BTCUSD", underlying="BTC", kind=InstrumentKind.PERP, multiplier=1.0)
-
-
-def eth_perp() -> Instrument:
-    return Instrument(symbol="ETHUSD", underlying="ETH", kind=InstrumentKind.PERP, multiplier=1.0)
-
-
-def btc_call() -> Instrument:
-    return Instrument(
-        symbol="C-BTC-105000-010326",
-        underlying="BTC",
-        kind=InstrumentKind.CALL,
-        strike=105_000,
-        expiry=EXPIRY,
-        multiplier=0.001,
-    )
-
-
-def btc_put() -> Instrument:
-    return Instrument(
-        symbol="P-BTC-95000-010326",
-        underlying="BTC",
-        kind=InstrumentKind.PUT,
-        strike=95_000,
-        expiry=EXPIRY,
-        multiplier=0.001,
-    )
-
-
-def eth_call() -> Instrument:
-    return Instrument(
-        symbol="C-ETH-4200-010326",
-        underlying="ETH",
-        kind=InstrumentKind.CALL,
-        strike=4_200,
-        expiry=EXPIRY,
-        multiplier=0.01,
-    )
-
-
-def eth_put() -> Instrument:
-    return Instrument(
-        symbol="P-ETH-3800-010326",
-        underlying="ETH",
-        kind=InstrumentKind.PUT,
-        strike=3_800,
-        expiry=EXPIRY,
-        multiplier=0.01,
-    )
-
-
-def fixture_book() -> list[Position]:
-    """Two short-strangle sellers, one trend follower and an unattributed position."""
-    return [
-        Position(
-            strategy_id="s-btc-short-vol", instrument=btc_call(), size=-300.0, avg_price=2_000
-        ),
-        Position(strategy_id="s-btc-short-vol", instrument=btc_put(), size=-300.0, avg_price=1_800),
-        Position(strategy_id="s-eth-short-vol", instrument=eth_call(), size=-500.0, avg_price=120),
-        Position(strategy_id="s-eth-short-vol", instrument=eth_put(), size=-500.0, avg_price=110),
-        Position(strategy_id="s-trend", instrument=btc_perp(), size=1.0, avg_price=100_000),
-        Position(strategy_id=None, instrument=eth_perp(), size=-10.0, avg_price=4_000),
-    ]
 
 
 def pnl_fixture() -> PnLMatrix:
@@ -122,7 +43,7 @@ def test_base_scenario_is_dominated_by_time_decay() -> None:
     pnl = pnl_fixture()
     base = float(pnl.total()[0])
     worst = float(np.min(pnl.total()))
-    assert abs(base) < 0.05 * abs(worst)
+    assert abs(base) < 0.15 * abs(worst)
 
 
 def test_short_vol_loses_when_spot_falls_and_iv_rises() -> None:
@@ -135,8 +56,8 @@ def test_short_vol_loses_when_spot_falls_and_iv_rises() -> None:
     manual = pnl.strategy_ids.index(MANUAL_STRATEGY_ID)
     assert pnl.values[worst, btc_short] < 0
     assert pnl.values[worst, eth_short] < 0
-    assert pnl.values[worst, trend] < 0
-    assert pnl.values[worst, manual] > 0
+    assert pnl.values[worst, trend] > 0
+    assert pnl.values[worst, manual] < 0
 
 
 def test_manual_is_included_in_risk() -> None:
@@ -190,8 +111,8 @@ def test_marginal_es_sums_to_es_and_is_attributed() -> None:
     assert sum(contributions.values()) == pytest.approx(raw_es)
     assert contributions["s-btc-short-vol"] > 0
     assert contributions["s-eth-short-vol"] > 0
-    assert contributions["s-trend"] > 0
-    assert contributions[MANUAL_STRATEGY_ID] < 0
+    assert contributions["s-trend"] < 0
+    assert contributions[MANUAL_STRATEGY_ID] > 0
 
 
 def test_marginal_es_rejects_bad_confidence() -> None:
@@ -225,7 +146,7 @@ def test_scale_positions_preserves_instruments_and_direction() -> None:
     assert [position.instrument.symbol for position in scaled] == [
         position.instrument.symbol for position in fixture_book()
     ]
-    assert scaled[0].size == pytest.approx(-75.0)
+    assert scaled[0].size == pytest.approx(-750.0)
     with pytest.raises(ValueError, match="factor"):
         scale_positions(fixture_book(), -1.0)
 

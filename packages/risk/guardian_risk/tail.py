@@ -200,6 +200,7 @@ class ConfidenceInterval:
     lower: float
     upper: float
     n_boot: int
+    tail_size: int = 0
 
 
 def bootstrap_ci(
@@ -232,6 +233,7 @@ def bootstrap_ci(
         lower=float(lower),
         upper=float(upper),
         n_boot=n_boot,
+        tail_size=_tail_size(int(values.size), confidence),
     )
 
 

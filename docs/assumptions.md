@@ -187,17 +187,28 @@ required one-line reasons.
   that regime, and return 0 when there are fewer than three observations.
   `score = 0.5 rho_stress+ + 0.3 rho_calm+ + 0.2 cos+` when exposure vectors
   exist, otherwise `0.7 rho_stress+ + 0.3 rho_calm+`, clipped to [0, 1].
-  `coexceed` is the share of scenarios where both strategies are in their own
-  95% loss tail. Pairs are unordered and sorted riskiest first.
+  `jump = rho_stress - rho_calm` is reported alongside the two correlations and
+  quoted in the reason. `coexceed` is the share of scenarios where both
+  strategies are in their own 95% loss tail. Pairs are unordered and sorted
+  riskiest first.
 - **Budgets:** the ES budget is split by allocated capital, with a missing
   allocation treated as unit weight. Usage is each strategy's positive
   marginal ES rescaled so positive usages sum to ES95; hedges use zero budget.
-- **Confidence:** HIGH when the bootstrap ES interval width is at most 50% of
-  the ES95 point estimate, LOW otherwise. A zero point estimate uses a 1.0
-  absolute width tolerance so an empty book reads as high confidence.
+- **Confidence:** LOW when fewer than 20 observations feed the ES tail (`k`),
+  even if the bootstrap interval is narrow. Otherwise HIGH when the interval
+  width is at most 50% of the ES95 point estimate. A zero point estimate uses a
+  1.0 absolute width tolerance so an empty book reads as high confidence.
 - **Ladder:** utilisation bands are GREEN below 80%, AMBER from 80% to 100% and
   RED at or above 100%. Exit is asymmetric: RED holds until below 90%, AMBER
-  holds until below 70%, and levels step one at a time. Only strategies with
-  positive marginal ES are scaling targets; MANUAL and hedges are never
-  scaled, and the decision is a suggestion only. The scale solver bisects the
-  largest common scale in [0, 1] that keeps ES95 within budget and verifies it.
+  holds until below 70%, and levels step one at a time. Targets are strategies
+  at or above 100% of their own budget, ordered by excess usage; if that
+  selection is infeasible the ladder escalates to all positive contributors.
+  MANUAL and hedges are never scaled, and the decision is a suggestion only.
+  `uniform=True` restores the earlier all-contributors rule. The scale solver
+  bisects the largest common scale in [0, 1] that keeps ES95 within budget and
+  verifies it.
+- **Fixtures:** the trend follower is a convex long-gamma proxy: a long ATM BTC
+  straddle (2000 calls and 2000 puts at 100k, 0.001 multiplier) with near-flat
+  delta. It is a proxy for trend-following convexity, not a live strategy. The
+  demo book also carries two MANUAL legs: a short ETH perp hedge and a long BTC
+  perp that adds to the downside tail.

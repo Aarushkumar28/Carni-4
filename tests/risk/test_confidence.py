@@ -9,8 +9,10 @@ from guardian_risk.models import ConfidenceLevel
 from guardian_risk.tail import ConfidenceInterval
 
 
-def interval(point: float, lower: float, upper: float) -> ConfidenceInterval:
-    return ConfidenceInterval(point=point, lower=lower, upper=upper, n_boot=500)
+def interval(point: float, lower: float, upper: float, tail_size: int = 100) -> ConfidenceInterval:
+    return ConfidenceInterval(
+        point=point, lower=lower, upper=upper, n_boot=500, tail_size=tail_size
+    )
 
 
 def test_narrow_interval_is_high_confidence() -> None:
@@ -53,11 +55,31 @@ def test_zero_es_uses_absolute_width() -> None:
     )
 
 
+def test_small_tail_is_low_confidence_even_when_narrow() -> None:
+    assessment = assess_confidence(interval(10_000, 10_000, 10_000, tail_size=19))
+    assert assessment.level is ConfidenceLevel.LOW
+    assert assessment.tail_size == 19
+    assert "19" in assessment.reason
+
+
+def test_tail_at_threshold_is_high_confidence() -> None:
+    assessment = assess_confidence(interval(10_000, 10_000, 10_000, tail_size=20))
+    assert assessment.level is ConfidenceLevel.HIGH
+    assert assessment.tail_size == 20
+
+
+def test_custom_min_tail_is_honoured() -> None:
+    assessment = assess_confidence(interval(10_000, 9_900, 10_100, tail_size=30), min_tail=40)
+    assert assessment.level is ConfidenceLevel.LOW
+
+
 def test_validation() -> None:
     with pytest.raises(ValueError, match="max_relative_width"):
         assess_confidence(interval(1.0, 1.0, 1.0), max_relative_width=0)
     with pytest.raises(ValueError, match="absolute_tolerance"):
         assess_confidence(interval(0.0, 0.0, 0.0), absolute_tolerance=-1)
+    with pytest.raises(ValueError, match="min_tail"):
+        assess_confidence(interval(1.0, 1.0, 1.0), min_tail=0)
     with pytest.raises(ValueError, match="lower"):
         assess_confidence(interval(10.0, 12.0, 8.0))
     with pytest.raises(ValueError, match="point"):

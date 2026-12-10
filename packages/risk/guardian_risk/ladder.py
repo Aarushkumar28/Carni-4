@@ -12,13 +12,17 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from guardian_risk.budgets import build_budgets
+from guardian_risk.budgets import BudgetReport, StrategyBudget, build_budgets
 from guardian_risk.ledger import MANUAL_STRATEGY_ID, resolve_strategy_id
 from guardian_risk.models import LadderLevel, MarketState, Position
 from guardian_risk.scenarios import ScenarioSet
 from guardian_risk.tail import PnLMatrix, build_pnl_matrix, marginal_es, var_es
 
 MAX_ITERATIONS = 40
+BUDGET_BREACH = "budget_breach"
+ALL_CONTRIBUTORS = "all_contributors"
+UNIFORM = "uniform"
+NO_ACTION = "none"
 
 
 @dataclass(frozen=True)
@@ -90,6 +94,73 @@ def targets_from_pnl(
 def target_strategies(pnl: PnLMatrix, confidence: float = 0.95) -> tuple[str, ...]:
     """Strategies with positive marginal ES in a PnL matrix, excluding MANUAL."""
     return _targets(pnl, confidence)
+
+
+@dataclass(frozen=True)
+class TargetSelection:
+    """Chosen scaling targets plus the rule that selected them."""
+
+    targets: tuple[str, ...]
+    rule: str
+
+
+def select_targets(
+    budgets: BudgetReport,
+    pnl: PnLMatrix,
+    confidence: float = 0.95,
+    uniform: bool = False,
+) -> TargetSelection:
+    """Pick scaling targets by rule.
+
+    ``uniform`` keeps the old behaviour: every positive contributor. Otherwise
+    strategies at or above 100% of their own budget are targeted, ordered by
+    excess usage. MANUAL is never a target. With no breached strategy the
+    selection falls back to all positive contributors.
+    """
+    contributors = _targets(pnl, confidence)
+    if uniform:
+        return TargetSelection(targets=contributors, rule=UNIFORM)
+    breached = [
+        budget
+        for budget in budgets.strategies
+        if budget.strategy_id != MANUAL_STRATEGY_ID
+        and budget.strategy_id in contributors
+        and budget.utilization >= 1.0
+    ]
+    breached.sort(key=lambda budget: (-(budget.used - budget.budget), budget.strategy_id))
+    if breached:
+        return TargetSelection(
+            targets=tuple(budget.strategy_id for budget in breached),
+            rule=BUDGET_BREACH,
+        )
+    return TargetSelection(targets=contributors, rule=ALL_CONTRIBUTORS)
+
+
+def resolve_scale(
+    positions: Iterable[Position],
+    market: MarketState,
+    scenarios: ScenarioSet,
+    budget: float,
+    selection: TargetSelection,
+    confidence: float = 0.95,
+) -> tuple[ScaleSolution, TargetSelection]:
+    """Solve for the selection, escalating to all contributors if infeasible."""
+    book = list(positions)
+    solution = solve_scale(
+        book, market, scenarios, budget, targets=selection.targets, confidence=confidence
+    )
+    if solution.feasible or selection.rule in (UNIFORM, ALL_CONTRIBUTORS):
+        return solution, selection
+    pnl = build_pnl_matrix(book, market, scenarios)
+    escalated = TargetSelection(targets=target_strategies(pnl, confidence), rule=ALL_CONTRIBUTORS)
+    if not escalated.targets:
+        return solution, escalated
+    return (
+        solve_scale(
+            book, market, scenarios, budget, targets=escalated.targets, confidence=confidence
+        ),
+        escalated,
+    )
 
 
 def apply_target_scale(
@@ -220,6 +291,8 @@ class LadderDecision:
     es_after: float
     scale: float
     targets: tuple[str, ...]
+    rule: str
+    usage: tuple[StrategyBudget, ...]
     feasible: bool
     reason: str
     iterations: int = 0
@@ -235,8 +308,15 @@ def ladder_decision(
     previous: LadderLevel | None = None,
     policy: LadderPolicy | None = None,
     confidence: float = 0.95,
+    uniform: bool = False,
 ) -> LadderDecision:
-    """Assess utilisation and, if not GREEN, solve a suggested scale-down."""
+    """Assess utilisation and, if not GREEN, solve a suggested scale-down.
+
+    Targets are strategies at or above 100% of their own budget, ordered by
+    excess. If that is infeasible the ladder escalates to all positive
+    contributors. ``uniform=True`` restores the earlier all-contributors rule.
+    MANUAL is never targeted.
+    """
     if not 0.0 < confidence < 1.0:
         raise ValueError("confidence must lie strictly between 0 and 1")
     book = list(positions)
@@ -255,18 +335,18 @@ def ladder_decision(
             es_after=es_before,
             scale=1.0,
             targets=(),
+            rule=NO_ACTION,
+            usage=budgets.strategies,
             feasible=True,
             reason=f"ES95 uses {utilization:.0%} of budget; no action suggested",
         )
 
-    targets = target_strategies(pnl, confidence)
-    solution = solve_scale(
-        book, market, scenarios, total_budget, targets=targets, confidence=confidence
-    )
+    selection = select_targets(budgets, pnl, confidence, uniform)
+    solution, selected = resolve_scale(book, market, scenarios, total_budget, selection, confidence)
     reason = (
-        f"ES95 uses {utilization:.0%} of budget; suggest scaling "
-        f"{', '.join(targets) if targets else 'no strategy'} to {solution.scale:.2f} "
-        f"for ES95 {solution.es_after:,.0f}"
+        f"ES95 uses {utilization:.0%} of budget; rule {selected.rule}; suggest scaling "
+        f"{', '.join(selected.targets) if selected.targets else 'no strategy'} "
+        f"to {solution.scale:.2f} for ES95 {solution.es_after:,.0f}"
     )
     return LadderDecision(
         level=level,
@@ -275,7 +355,9 @@ def ladder_decision(
         es_before=es_before,
         es_after=solution.es_after,
         scale=solution.scale,
-        targets=targets,
+        targets=selected.targets,
+        rule=selected.rule,
+        usage=budgets.strategies,
         feasible=solution.feasible,
         reason=reason,
         iterations=solution.iterations,
@@ -283,12 +365,19 @@ def ladder_decision(
 
 
 __all__ = [
+    "ALL_CONTRIBUTORS",
+    "BUDGET_BREACH",
+    "NO_ACTION",
+    "UNIFORM",
     "LadderDecision",
     "LadderPolicy",
     "ScaleSolution",
+    "TargetSelection",
     "apply_target_scale",
     "ladder_decision",
     "ladder_level",
+    "resolve_scale",
+    "select_targets",
     "solve_scale",
     "target_strategies",
     "targets_from_pnl",

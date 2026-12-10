@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import numpy as np
 import pytest
+from fixtures import demo_book, market, short_eth_hedge_book
 
 from guardian_risk.collision import collision_report, pair_collision
 from guardian_risk.ledger import (
@@ -14,107 +13,34 @@ from guardian_risk.ledger import (
     UnderlyingExposure,
     exposure_vectors,
 )
-from guardian_risk.models import Instrument, InstrumentKind, MarketState, Position
+from guardian_risk.models import Position
 from guardian_risk.regime import RegimeState
 from guardian_risk.scenarios import ScenarioHistory, bootstrap_scenarios
 from guardian_risk.tail import PnLMatrix, build_pnl_matrix
-
-NOW = datetime(2026, 1, 5, 12, 0, tzinfo=UTC)
-EXPIRY = datetime(2026, 3, 1, 8, 0, tzinfo=UTC)
-
-
-def market() -> MarketState:
-    return MarketState(
-        ts=NOW,
-        spot={"BTC": 100_000.0, "ETH": 4_000.0},
-        atm_iv={"BTC": 0.55, "ETH": 0.70},
-        rate=0.04,
-    )
-
-
-def instrument(kind: InstrumentKind, underlying: str) -> Instrument:
-    if underlying == "BTC":
-        strike = 105_000.0 if kind is InstrumentKind.CALL else 95_000.0
-    else:
-        strike = 4_200.0 if kind is InstrumentKind.CALL else 3_800.0
-    return Instrument(
-        symbol=f"{kind.value}-{underlying}",
-        underlying=underlying,
-        kind=kind,
-        strike=strike,
-        expiry=EXPIRY,
-        multiplier=0.001 if underlying == "BTC" else 0.01,
-    )
-
-
-def book() -> list[Position]:
-    return [
-        Position(
-            strategy_id="s-btc-short-vol",
-            instrument=instrument(InstrumentKind.CALL, "BTC"),
-            size=-300.0,
-            avg_price=2_000,
-        ),
-        Position(
-            strategy_id="s-btc-short-vol",
-            instrument=instrument(InstrumentKind.PUT, "BTC"),
-            size=-300.0,
-            avg_price=1_800,
-        ),
-        Position(
-            strategy_id="s-eth-short-vol",
-            instrument=instrument(InstrumentKind.CALL, "ETH"),
-            size=-500.0,
-            avg_price=120,
-        ),
-        Position(
-            strategy_id="s-eth-short-vol",
-            instrument=instrument(InstrumentKind.PUT, "ETH"),
-            size=-500.0,
-            avg_price=110,
-        ),
-        Position(
-            strategy_id="s-trend",
-            instrument=Instrument(
-                symbol="BTCUSD", underlying="BTC", kind=InstrumentKind.PERP, multiplier=1.0
-            ),
-            size=1.0,
-            avg_price=100_000,
-        ),
-        Position(
-            strategy_id=None,
-            instrument=Instrument(
-                symbol="ETHUSD", underlying="ETH", kind=InstrumentKind.PERP, multiplier=1.0
-            ),
-            size=-10.0,
-            avg_price=4_000,
-        ),
-    ]
 
 
 def scenarios() -> tuple[np.ndarray, list[RegimeState]]:
     rng = np.random.default_rng(21)
     common = rng.normal(0.0, 0.025, size=60)
-    btc_move = common
-    eth_move = 0.7 * common + 0.3 * rng.normal(0.0, 0.02, size=60)
+    eth = 0.7 * common + 0.3 * rng.normal(0.0, 0.02, size=60)
     shocks = np.column_stack(
         [
-            btc_move,
-            eth_move,
-            -1.5 * btc_move + rng.normal(0.0, 0.01, size=60),
-            -1.5 * eth_move + rng.normal(0.0, 0.01, size=60),
+            common,
+            eth,
+            -1.5 * common + rng.normal(0.0, 0.01, size=60),
+            -1.5 * eth + rng.normal(0.0, 0.01, size=60),
         ]
     ).astype(np.float64)
     regimes = [RegimeState.STRESS if index % 2 == 0 else RegimeState.CALM for index in range(60)]
     return shocks, regimes
 
 
-def scenario_inputs() -> tuple[PnLMatrix, list[RegimeState]]:
+def scenario_inputs(positions: list[Position] | None = None) -> tuple[PnLMatrix, list[RegimeState]]:
     shocks, regimes = scenarios()
     scenario_set = bootstrap_scenarios(
         ScenarioHistory(shocks=shocks), k=60, seed=5, horizon_days=1, regimes=regimes
     )
-    pnl = build_pnl_matrix(book(), market(), scenario_set)
+    pnl = build_pnl_matrix(positions or demo_book(), market(), scenario_set)
     return pnl, list(scenario_set.regimes)
 
 
@@ -123,7 +49,11 @@ def report():
     return collision_report(
         pnl,
         regimes,
-        exposures=exposure_vectors(book(), market(), allocations={"s-trend": 100_000}),
+        exposures=exposure_vectors(
+            demo_book(),
+            market(),
+            allocations={"s-btc-short-vol": 300_000, "s-trend": 100_000},
+        ),
     )
 
 
@@ -140,6 +70,8 @@ def test_score_and_correlations_are_bounded() -> None:
         assert 0.0 <= pair.score <= 1.0
         assert -1.0 <= pair.rho_calm <= 1.0
         assert -1.0 <= pair.rho_stress <= 1.0
+        assert -1.0 <= pair.jump <= 1.0
+        assert pair.jump == pytest.approx(pair.rho_stress - pair.rho_calm)
         assert -1.0 <= pair.cos <= 1.0
         assert 0.0 <= pair.coexceed <= 1.0
         assert pair.reason
@@ -150,8 +82,9 @@ def test_short_vol_sellers_correlate_in_stress() -> None:
     assert pair.rho_stress > 0
 
 
-def test_manual_hedge_has_negative_stress_correlation() -> None:
-    pair = pair_collision(*scenario_inputs(), "s-trend", MANUAL_STRATEGY_ID)
+def test_short_eth_hedge_has_negative_stress_correlation() -> None:
+    pnl, regimes = scenario_inputs(short_eth_hedge_book())
+    pair = pair_collision(pnl, regimes, "s-eth-short-vol", MANUAL_STRATEGY_ID)
     assert pair.rho_stress < 0
 
 
@@ -162,8 +95,16 @@ def test_pair_collision_is_symmetric() -> None:
     assert forward.score == pytest.approx(backward.score)
     assert forward.rho_calm == pytest.approx(backward.rho_calm)
     assert forward.rho_stress == pytest.approx(backward.rho_stress)
+    assert forward.jump == pytest.approx(backward.jump)
     assert forward.cos == pytest.approx(backward.cos)
     assert forward.coexceed == pytest.approx(backward.coexceed)
+
+
+def test_jump_is_stress_minus_calm_and_in_reason() -> None:
+    pair = pair_collision(*scenario_inputs(), "s-btc-short-vol", "s-trend")
+    assert pair.jump == pytest.approx(pair.rho_stress - pair.rho_calm)
+    assert -2.0 <= pair.jump <= 2.0
+    assert "jump" in pair.reason
 
 
 def test_insufficient_regime_observations_fall_back_to_zero() -> None:
@@ -172,7 +113,7 @@ def test_insufficient_regime_observations_fall_back_to_zero() -> None:
     scenario_set = bootstrap_scenarios(
         ScenarioHistory(shocks=shocks), k=60, seed=5, horizon_days=1, regimes=regimes
     )
-    pnl = build_pnl_matrix(book(), market(), scenario_set)
+    pnl = build_pnl_matrix(demo_book(), market(), scenario_set)
     pair = pair_collision(pnl, scenario_set.regimes, "s-btc-short-vol", "s-eth-short-vol")
     assert pair.rho_calm == 0.0
     assert pair.rho_stress != 0.0

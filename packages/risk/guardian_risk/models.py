@@ -133,6 +133,7 @@ class CollisionPair(GuardianModel):
     cos: float = Field(ge=-1, le=1)
     rho_calm: float = Field(ge=-1, le=1)
     rho_stress: float = Field(ge=-1, le=1)
+    jump: float = Field(ge=-2, le=2, default=0.0)
     coexceed: float = Field(ge=0, le=1)
     reason: str = Field(min_length=1)
 

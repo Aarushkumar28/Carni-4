@@ -19,6 +19,7 @@ class ConfidenceAssessment:
 
     level: ConfidenceLevel
     relative_width: float
+    tail_size: int
     reason: str
 
 
@@ -26,17 +27,21 @@ def assess_confidence(
     interval: ConfidenceInterval,
     max_relative_width: float = 0.5,
     absolute_tolerance: float = 1.0,
+    min_tail: int = 20,
 ) -> ConfidenceAssessment:
     """Classify an ES interval as high or low confidence.
 
-    relative_width = (upper - lower) / point. HIGH when point > 0 and
-    relative_width <= max_relative_width, or when point == 0 and the interval
-    width is within absolute_tolerance.
+    LOW when fewer than ``min_tail`` observations feed the ES estimate, even if
+    the interval is narrow. Otherwise relative_width = (upper - lower) / point;
+    HIGH when point > 0 and relative_width <= max_relative_width, or when
+    point == 0 and the interval width is within absolute_tolerance.
     """
     if max_relative_width <= 0:
         raise ValueError("max_relative_width must be positive")
     if absolute_tolerance < 0:
         raise ValueError("absolute_tolerance must be non-negative")
+    if min_tail <= 0:
+        raise ValueError("min_tail must be positive")
     if interval.lower > interval.upper:
         raise ValueError("lower bound must not exceed upper bound")
     if interval.point < 0:
@@ -49,13 +54,21 @@ def assess_confidence(
     else:
         relative_width = 0.0
         high = width <= absolute_tolerance
+    if interval.tail_size < min_tail:
+        high = False
 
     level = ConfidenceLevel.HIGH if high else ConfidenceLevel.LOW
     reason = (
         f"bootstrap width {width:.2f} against ES95 {interval.point:.2f} "
+        f"with k={interval.tail_size} tail observations "
         f"({interval.n_boot} resamples)"
     )
-    return ConfidenceAssessment(level=level, relative_width=relative_width, reason=reason)
+    return ConfidenceAssessment(
+        level=level,
+        relative_width=relative_width,
+        tail_size=interval.tail_size,
+        reason=reason,
+    )
 
 
 __all__ = ["ConfidenceAssessment", "assess_confidence"]

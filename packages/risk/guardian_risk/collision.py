@@ -109,9 +109,10 @@ def pair_collision(
     score = float(np.clip(score, 0.0, 1.0))
 
     coexceed = _coexceed(-column_a, -column_b, confidence)
+    jump = rho_stress - rho_calm
     reason = (
         f"stress rho {rho_stress:+.2f}, calm rho {rho_calm:+.2f}, "
-        f"exposure cos {cosine:+.2f}, joint tail {coexceed:.0%}"
+        f"jump {jump:+.2f}, exposure cos {cosine:+.2f}, joint tail {coexceed:.0%}"
     )
     return CollisionPair(
         a=a,
@@ -120,6 +121,7 @@ def pair_collision(
         cos=cosine,
         rho_calm=rho_calm,
         rho_stress=rho_stress,
+        jump=jump,
         coexceed=coexceed,
         reason=reason,
     )
