@@ -16,6 +16,7 @@ Guardian is a portfolio-level risk desk for retail traders who run several algos
 - Write tests with the code. Run `make check` before saying a task is done, and report what you ran and the result.
 - Small commits with clear messages. Do not refactor unrelated code. Add a dependency only with a one-line reason in the commit message.
 - If a requirement is ambiguous, choose the simplest option, record the assumption in docs/assumptions.md, and continue. Ask only when blocked.
+- A cached settings loader (`get_settings`) is the only permitted global state.
 
 ## Commands (keep current)
 - make setup | make check (ruff, mypy, pytest, web lint, tsc) | make dev (api + web) | make replay (headless demo run) | make demo (docker compose up)

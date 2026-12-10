@@ -36,10 +36,10 @@ web:
 	cd $(WEB) && npm run dev
 
 replay:
-	$(UV) run python scripts/run_replay.py
+	@echo "not built until Phase 2"
 
 seed:
-	$(UV) run python scripts/seed_demo.py
+	@echo "not built until Phase 2"
 
 demo:
 	$(COMPOSE) up --build

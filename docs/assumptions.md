@@ -100,3 +100,54 @@ uv run python scripts/check_delta.py --out /tmp/guardian-delta-check.json
   gitleaks. The deployment job is intentionally absent until Phase 7.
 - Golden replay tolerances and the exact confidence-interval method are left to
   Phase 1 and will be recorded here when the risk maths lands.
+
+## Phase P1 addendum (2026-12-10)
+
+- **Regime-based correlation is Core.** Collision reports calm and stress
+  correlation separately, driven by the regime detector. Start with a rule-based
+  regime (realised-vol and IV-change thresholds, with hysteresis) behind the same
+  interface, then upgrade to a 3-state GaussianMixture only if time allows.
+- **MANUAL strategy.** Any fill or position without a strategy attribution is
+  assigned to the reserved `strategy_id = "MANUAL"`. In live or testnet mode,
+  MANUAL is the account position per product minus the sum of attributed
+  strategy positions. MANUAL is included in the ledger, scenario P&L, ES95,
+  marginal ES and collision, and is never auto-reduced by the controller
+  (suggest-only).
+- **Guardian Gate is Core** and stays in P3 rather than being treated as an
+  overdeliver.
+- **Delta greeks and IV are a cross-check only.** A test compares Delta's
+  published greeks and IV against our Black-Scholes output. Delta values are
+  never the source of truth, and `packages/risk` stays pure.
+- **TDD order:** write failing tests first for `bs`, `tail`, `ladder` and the
+  MANUAL attribution rule, then implement to green.
+- `make replay` and `make seed` print `not built until Phase 2` and exit 0 until
+  the Phase 2 scripts exist.
+
+## Dependency reasons
+
+Recorded after the Phase 0 audit flagged that commit messages did not carry the
+required one-line reasons.
+
+- **numpy** — vectorised Black-Scholes, greeks, scenario matrices and P&L.
+- **scipy** — distributions, optimisation and bootstrap helpers for tail risk.
+- **pandas** — replay history and scenario/P&L data frames.
+- **scikit-learn** — GaussianMixture regime model and fingerprint clustering.
+- **pydantic** — v2 data contracts shared across packages and the API.
+- **httpx** — Delta REST adapter, API tests and the read-only testnet probe.
+- **websockets** — Delta market-data stream.
+- **fastapi** — HTTP API and OpenAPI schema.
+- **pydantic-settings** — environment-backed settings and secret handling.
+- **sqlalchemy** — SQLite persistence.
+- **uvicorn** — ASGI server for `make dev` and Docker.
+- **pytest** — unit and API test runner.
+- **pytest-asyncio** — async API route tests.
+- **hypothesis** — property tests for risk invariants.
+- **ruff** — lint and formatting gate.
+- **mypy** — static type checking, strict for `guardian_risk`.
+- **React / React DOM** — dashboard UI.
+- **Vite / @vitejs/plugin-react** — dev server and production build.
+- **TypeScript / typescript-eslint** — strict typing and web lint.
+- **Tailwind CSS / @tailwindcss/vite** — dark trading UI styling.
+- **TanStack Query** — API cache, loading and error states.
+- **Recharts** — ES gauge, collision heatmap and budget charts.
+- **eslint + React hooks/refresh plugins** — web lint gate.
