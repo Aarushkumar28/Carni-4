@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import numpy as np
@@ -29,6 +30,23 @@ def checkpoint(replay: Replay) -> dict[str, Any]:
             "level": level,
             "elapsed_ms": tick.elapsed_ms,
         }
+        positions = list(tick.book) + [p for ps in tick.candidates.values() for p in ps]
+        row["exposure"] = {
+            strategy: {
+                "simulated": True,
+                "positions": sum((p.strategy_id or "MANUAL") == strategy for p in positions),
+                "gross_underlying_notional": sum(
+                    abs(p.size)
+                    * p.instrument.multiplier
+                    * tick.market.spot[p.instrument.underlying]
+                    for p in positions
+                    if (p.strategy_id or "MANUAL") == strategy
+                ),
+            }
+            for strategy in ("A", "B", "C", "D", "MANUAL")
+        }
+        row["coverage_valid"] = tick.snapshot.report.coverage_valid
+        row["coverage_note"] = tick.snapshot.report.coverage_note
         ticks.append(row)
         if level != previous:
             transitions.append(row)
@@ -48,6 +66,26 @@ def checkpoint(replay: Replay) -> dict[str, Any]:
         )
         returns.append({"simulated": True, "regime": regime, "days": count, "rho": rho})
     elapsed = np.array([t.elapsed_ms for t in replay.ticks])
+    started = perf_counter()
+    collision = replay.collision
+    collision_ms = (perf_counter() - started) * 1000
+    peak = replay.peak_exposure_tick
+    previews = replay.previews()
+    shock_comparison = [
+        {
+            "simulated": True,
+            "candidate": p.candidate_id,
+            "day": shock.day.isoformat(),
+            "loss_without": shock.loss_without,
+            "loss_with": shock.loss_with,
+            "delta_dollars": shock.loss_with - shock.loss_without,
+            "delta_pct": (shock.loss_with - shock.loss_without) / shock.loss_without
+            if shock.loss_without != 0
+            else None,
+        }
+        for p in previews
+        for shock in p.shock_replay
+    ]
     return {
         "simulated": True,
         "preset": replay.path.preset.name,
@@ -57,8 +95,31 @@ def checkpoint(replay: Replay) -> dict[str, Any]:
         "ticks": ticks,
         "transitions": transitions,
         "returns": returns,
-        "collision": replay.collision.model_dump(mode="json"),
-        "previews": [p.model_dump(mode="json") for p in replay.previews()],
+        "collision": collision.model_dump(mode="json"),
+        "collision_headlines": [
+            p.model_dump(mode="json") for p in collision.pairs if not p.low_confidence
+        ],
+        "regime_shares": {
+            r: sum(x == r for x in replay.path.regimes) / len(replay.path)
+            for r in ("calm", "normal", "stress")
+        },
+        "regime_baseline": "fixed initial annual volatility; not rolling",
+        "stress_episodes": sum(
+            r == "stress" and (i == 0 or replay.path.regimes[i - 1] != "stress")
+            for i, r in enumerate(replay.path.regimes)
+        ),
+        "peak_exposure": {
+            "simulated": True,
+            "index": peak.index,
+            "ts": peak.market.ts.isoformat(),
+            "es95": peak.snapshot.report.es95,
+            "gross_underlying_notional": sum(
+                abs(p.size) * p.instrument.multiplier * peak.market.spot[p.instrument.underlying]
+                for p in peak.book
+            ),
+        },
+        "shock_comparison": shock_comparison,
+        "previews": [p.model_dump(mode="json") for p in previews],
         "daily": {
             "simulated": True,
             "dates": [d.isoformat() for d in replay.daily.dates],
@@ -67,6 +128,7 @@ def checkpoint(replay: Replay) -> dict[str, Any]:
         },
         "timings": {
             "simulated": True,
+            "collision_ms": collision_ms,
             "mean_ms": float(elapsed.mean()),
             "p95_ms": float(np.quantile(elapsed, 0.95)),
             "max_ms": float(elapsed.max()),
@@ -91,10 +153,28 @@ def main() -> None:
             f"{tick.snapshot.ladder.level.value.upper()} {tick.elapsed_ms:.2f}ms"
         )
     report = checkpoint(replay)
-    print("SIMULATED empirical collision: pair calm stress jump")
-    for pair in replay.collision.pairs:
-        print(f"{pair.a}/{pair.b} {pair.rho_calm:+.6f} {pair.rho_stress:+.6f} {pair.jump:+.6f}")
-    for section in ("returns", "transitions", "previews", "timings", "cache"):
+    print("SIMULATED diagnostic collision table (low-confidence pairs excluded from headlines)")
+    for pair in report["collision"]["pairs"]:
+        label = "LOW CONFIDENCE" if pair["low_confidence"] else "eligible"
+        print(
+            f"SIMULATED {pair['a']}/{pair['b']} {label} "
+            f"n={pair['n_calm']}/{pair['n_normal']}/{pair['n_stress']} "
+            f"calm={pair['rho_calm']:+.6f} CI={pair['rho_calm_ci']} "
+            f"stress={pair['rho_stress']:+.6f} CI={pair['rho_stress_ci']} "
+            f"jump={pair['jump']:+.6f} CI={pair['jump_ci']}"
+        )
+    for section in (
+        "returns",
+        "regime_shares",
+        "regime_baseline",
+        "stress_episodes",
+        "transitions",
+        "peak_exposure",
+        "previews",
+        "shock_comparison",
+        "timings",
+        "cache",
+    ):
         print(f"SIMULATED {section}: {json.dumps(report[section])}")
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)

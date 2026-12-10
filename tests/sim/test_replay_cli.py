@@ -19,4 +19,8 @@ def test_cli_exports_simulated_ticks_and_checkpoint(tmp_path: Path) -> None:
     assert all(t["simulated"] for t in report["ticks"])
     assert len(report["collision"]["pairs"]) == 10
     assert len(report["previews"]) == 2
+    assert report["peak_exposure"]["es95"] > 0
+    assert report["regime_baseline"] == "fixed initial annual volatility; not rolling"
+    assert all(not pair["low_confidence"] for pair in report["collision_headlines"])
+    assert all("n_calm" in pair and "jump_ci" in pair for pair in report["collision"]["pairs"])
     assert "SIMULATED" in result.stdout
