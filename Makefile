@@ -36,10 +36,10 @@ web:
 	cd $(WEB) && npm run dev
 
 replay:
-	@echo "not built until Phase 2"
+	$(UV) run python scripts/run_replay.py
 
 seed:
-	@echo "not built until Phase 2"
+	$(UV) run python scripts/run_replay.py --seed 42 --json /tmp/guardian-replay-seed42.json
 
 demo:
 	$(COMPOSE) up --build
