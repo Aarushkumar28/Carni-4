@@ -295,15 +295,11 @@ def generate_market_path(
         returns["BTC"][index] = r_btc
         returns["ETH"][index] = r_eth
 
-        recent_spot = (
-            float(np.mean(spot_path["BTC"][max(index - 19, 0) : index + 1]))
-            if index
-            else spot["BTC"]
-        )
         for underlying, r_value, v_value in (
             ("BTC", r_btc, v_btc),
             ("ETH", r_eth, v_eth),
         ):
+            recent_spot = float(np.mean(spot_path[underlying][max(index - 19, 0) : index + 1]))
             vol = float(np.sqrt(v_value))
             annual_vol[underlying][index] = vol
             skew = 0.65 * max(-r_value, 0.0) + 0.08 * max(1.0 - spot[underlying] / recent_spot, 0.0)

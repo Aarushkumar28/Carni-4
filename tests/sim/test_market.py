@@ -105,3 +105,14 @@ def test_invalid_preset_and_seed_are_rejected() -> None:
         market_state(path, len(path.dates))
     with pytest.raises(ValueError, match="fraction"):
         market_state(path, 0, 1.5)
+
+
+def test_eth_skew_is_invariant_to_btc_price_scale() -> None:
+    from dataclasses import replace
+
+    # Changing only BTC drift must not alter ETH IV or ETH prices.
+    base = PRESETS["calm_to_spike"]
+    first = generate_market_path(base, 42)
+    second = generate_market_path(replace(base, btc_drift=5.0), 42)
+    np.testing.assert_array_equal(first.spot["ETH"], second.spot["ETH"])
+    np.testing.assert_array_equal(first.atm_iv["ETH"], second.atm_iv["ETH"])
