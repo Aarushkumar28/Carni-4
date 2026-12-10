@@ -192,3 +192,6 @@ required one-line reasons.
 - **Budgets:** the ES budget is split by allocated capital, with a missing
   allocation treated as unit weight. Usage is each strategy's positive
   marginal ES rescaled so positive usages sum to ES95; hedges use zero budget.
+- **Confidence:** HIGH when the bootstrap ES interval width is at most 50% of
+  the ES95 point estimate, LOW otherwise. A zero point estimate uses a 1.0
+  absolute width tolerance so an empty book reads as high confidence.
