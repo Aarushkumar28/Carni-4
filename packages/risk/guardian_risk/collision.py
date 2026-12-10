@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from itertools import combinations
 
 import numpy as np
@@ -152,12 +152,21 @@ class DatedPnL:
     labels only; this type never reads the clock.
     """
 
-    dates: tuple[date, ...]
+    dates: tuple[date | datetime, ...]
     pnl: Mapping[str, Sequence[float]]
     regimes: Sequence[RegimeState]
+    active: Mapping[str, Sequence[bool]] | None = None
+    simulated: bool = True
 
 
-def empirical_collision(sample: DatedPnL, confidence: float = 0.95) -> CollisionReport:
+def empirical_collision(
+    sample: DatedPnL,
+    confidence: float = 0.95,
+    *,
+    seed: int = 0,
+    n_boot: int = 1000,
+    block_length: int = 4,
+) -> CollisionReport:
     """Empirical calm/stress correlation and jump per pair from dated P&L.
 
     This is the optional historical counterpart to the scenario-based measure.
@@ -191,13 +200,92 @@ def empirical_collision(sample: DatedPnL, confidence: float = 0.95) -> Collision
             raise ValueError("pnl series must be finite")
         columns.append(values)
 
+    if seed < 0 or n_boot < 1 or block_length < 1:
+        raise ValueError("seed, n_boot and block_length must be valid")
+    if sample.active is not None and any(
+        key not in sample.active or len(sample.active[key]) != rows for key in strategy_ids
+    ):
+        raise ValueError("active masks must match all strategy series")
     matrix = PnLMatrix(
         values=np.column_stack(columns),
         strategy_ids=strategy_ids,
         scenario_labels=tuple(day.isoformat() for day in sample.dates),
         horizon_days=1.0,
     )
-    return collision_report(matrix, sample.regimes, confidence=confidence)
+    # Moving non-circular blocks over the original clock, before overlap/regime
+    # masks: flat gaps and regime boundaries are never compressed into adjacency.
+    length = min(block_length, rows)
+    rng = np.random.default_rng(seed)
+    starts = rng.integers(0, rows - length + 1, size=(n_boot, (rows + length - 1) // length))
+    indices = (starts[:, :, None] + np.arange(length)).reshape(n_boot, -1)[:, :rows]
+    regimes = np.asarray(sample.regimes)
+    pairs = []
+    for a, b in combinations(strategy_ids, 2):
+        active = (
+            np.ones(rows, dtype=bool)
+            if sample.active is None
+            else (
+                np.asarray(sample.active[a], dtype=bool) & np.asarray(sample.active[b], dtype=bool)
+            )
+        )
+        pair_matrix = PnLMatrix(
+            matrix.values[active], strategy_ids, tuple(str(i) for i in np.flatnonzero(active)), 1.0
+        )
+        pair = pair_collision(pair_matrix, regimes[active], a, b, confidence=confidence)
+        counts = [
+            int(np.sum(active & (regimes == r)))
+            for r in (RegimeState.CALM, RegimeState.NORMAL, RegimeState.STRESS)
+        ]
+        ca, cb = _column(matrix, a), _column(matrix, b)
+        draws = []
+        for regime in (RegimeState.CALM, RegimeState.STRESS):
+            mask = active[indices] & (regimes[indices] == regime)
+            draws.append(_bootstrap_rho(ca[indices], cb[indices], mask))
+        calm, stress = draws
+        pairs.append(
+            pair.model_copy(
+                update={
+                    "n_calm": counts[0],
+                    "n_normal": counts[1],
+                    "n_stress": counts[2],
+                    "rho_calm_ci": _interval(calm),
+                    "rho_stress_ci": _interval(stress),
+                    "jump_ci": _interval(stress - calm),
+                    "low_confidence": min(counts) < 30
+                    or _interval(calm) is None
+                    or _interval(stress) is None,
+                }
+            )
+        )
+    pairs.sort(key=lambda pair: (-pair.score, pair.a, pair.b))
+    return CollisionReport(pairs=pairs)
+
+
+def _bootstrap_rho(x: FloatArray, y: FloatArray, mask: NDArray[np.bool_]) -> FloatArray:
+    """Batched Pearson = centered cross-product / sqrt(centered sums of squares)."""
+    n = mask.sum(axis=1)
+    safe = np.maximum(n, 1)
+    xm = (x * mask).sum(axis=1) / safe
+    ym = (y * mask).sum(axis=1) / safe
+    xc, yc = (x - xm[:, None]) * mask, (y - ym[:, None]) * mask
+    denominator = np.sqrt((xc * xc).sum(axis=1) * (yc * yc).sum(axis=1))
+    result = np.full(len(n), np.nan)
+    np.divide(
+        (xc * yc).sum(axis=1),
+        denominator,
+        out=result,
+        where=(n >= MIN_OBSERVATIONS) & (denominator > 0),
+    )
+    return np.asarray(np.clip(result, -1, 1), dtype=np.float64)
+
+
+def _interval(draws: FloatArray) -> tuple[float, float] | None:
+    """Percentile 95% interval from finite paired block-bootstrap replicates."""
+    valid = draws[np.isfinite(draws)]
+    if len(valid) < 2:
+        return None
+    low, high = np.quantile(valid, [0.025, 0.975])
+    return float(low), float(high)
 
 
 __all__ = [

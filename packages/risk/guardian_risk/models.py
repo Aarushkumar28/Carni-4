@@ -151,6 +151,13 @@ class RiskReport(GuardianModel):
 
 
 class CollisionPair(GuardianModel):
+    n_calm: int = 0
+    n_normal: int = 0
+    n_stress: int = 0
+    rho_calm_ci: tuple[float, float] | None = None
+    rho_stress_ci: tuple[float, float] | None = None
+    jump_ci: tuple[float, float] | None = None
+    low_confidence: bool = False
     a: str = Field(min_length=1)
     b: str = Field(min_length=1)
     score: float = Field(ge=0, le=1)

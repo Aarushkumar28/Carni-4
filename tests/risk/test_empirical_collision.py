@@ -144,3 +144,31 @@ def test_validation_rejects_bad_inputs() -> None:
         )
     with pytest.raises(ValueError, match="confidence"):
         empirical_collision(good, confidence=1.0)
+
+
+def test_seeded_block_intervals_counts_and_overlap_mask() -> None:
+    rng = np.random.default_rng(29)
+    a = rng.normal(size=120)
+    b = 0.5 * a + rng.normal(size=120)
+    regimes = (RegimeState.CALM,) * 40 + (RegimeState.NORMAL,) * 40 + (RegimeState.STRESS,) * 40
+    active = {"a": [True] * 120, "b": [False] * 10 + [True] * 110}
+    sample = DatedPnL(dates(120), {"a": a, "b": b}, regimes, active=active)
+    first = empirical_collision(sample, seed=11, n_boot=100)
+    second = empirical_collision(sample, seed=11, n_boot=100)
+    p = first.pairs[0]
+    assert (p.n_calm, p.n_normal, p.n_stress) == (30, 40, 40)
+    assert not p.low_confidence
+    assert p.rho_calm == pytest.approx(np.corrcoef(a[10:40], b[10:40])[0, 1])
+    assert p.rho_calm_ci is not None and p.jump_ci is not None
+    assert first == second
+    assert p.rho_calm_ci[0] <= p.rho_calm_ci[1]
+    assert p.jump_ci[0] >= -2 and p.jump_ci[1] <= 2
+    sparse = DatedPnL(
+        dates(120),
+        {"a": a, "b": b},
+        regimes,
+        active={"a": [True] * 120, "b": [False] * 30 + [True] * 90},
+    )
+    assert empirical_collision(sparse, seed=11, n_boot=100).pairs[0].low_confidence
+    with pytest.raises(ValueError, match="active"):
+        empirical_collision(DatedPnL(dates(120), {"a": a, "b": b}, regimes, active={"a": [True]}))
