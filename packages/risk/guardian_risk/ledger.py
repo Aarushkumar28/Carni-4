@@ -229,6 +229,14 @@ def exposure_vectors(
             dollar_gamma = 0.0
             dollar_vega = 0.0
             theta = 0.0
+        elif instrument.kind is InstrumentKind.PROXY:
+            params = instrument.proxy
+            if params is None:
+                raise ValueError("proxy instrument requires proxy parameters")
+            dollar_delta = params.spot_beta * spot * multiplier * size
+            dollar_gamma = params.abs_spot_beta * spot * multiplier * size * 0.01
+            dollar_vega = params.iv_beta * multiplier * size * 0.01
+            theta = 0.0
         else:
             if instrument.strike is None or instrument.expiry is None:
                 raise ValueError("option instrument requires strike and expiry")

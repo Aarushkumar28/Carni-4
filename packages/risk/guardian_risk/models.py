@@ -29,6 +29,7 @@ class InstrumentKind(StrEnum):
     CALL = "call"
     PUT = "put"
     PERP = "perp"
+    PROXY = "proxy"
 
 
 class Side(StrEnum):
@@ -72,6 +73,19 @@ class Archetype(StrEnum):
     LIQUIDITY_HUNGRY = "liquidity_hungry"
 
 
+class ProxyParams(GuardianModel):
+    """Parameters for a linear proxy payoff used for synthetic strategies.
+
+    P&L per unit = ``spot_beta * r + abs_spot_beta * |r| + iv_beta * dIV`` where
+    ``r`` is the relative spot move and ``dIV`` the additive IV change. This is
+    a documented proxy, not a tradeable instrument.
+    """
+
+    spot_beta: float = 0.0
+    abs_spot_beta: float = 0.0
+    iv_beta: float = 0.0
+
+
 class Instrument(GuardianModel):
     symbol: str = Field(min_length=1)
     underlying: str = Field(min_length=1)
@@ -79,14 +93,22 @@ class Instrument(GuardianModel):
     strike: float | None = Field(default=None, gt=0)
     expiry: datetime | None = None
     multiplier: float = Field(default=1.0, gt=0)
+    proxy: ProxyParams | None = None
 
     @model_validator(mode="after")
     def _option_fields(self) -> Self:
-        if self.kind is InstrumentKind.PERP:
+        if self.kind in (InstrumentKind.PERP, InstrumentKind.PROXY):
             if self.strike is not None or self.expiry is not None:
-                raise ValueError("perp instruments must not carry strike or expiry")
-        elif self.strike is None or self.expiry is None:
-            raise ValueError("option instruments require strike and expiry")
+                raise ValueError(f"{self.kind.value} instruments must not carry strike or expiry")
+            if self.kind is InstrumentKind.PROXY and self.proxy is None:
+                raise ValueError("proxy instruments require proxy parameters")
+            if self.kind is InstrumentKind.PERP and self.proxy is not None:
+                raise ValueError("perp instruments must not carry proxy parameters")
+        else:
+            if self.strike is None or self.expiry is None:
+                raise ValueError("option instruments require strike and expiry")
+            if self.proxy is not None:
+                raise ValueError("option instruments must not carry proxy parameters")
         return self
 
 
@@ -175,6 +197,7 @@ class PreviewResult(GuardianModel):
     marginal: float
     collisions: list[CollisionPair] = Field(default_factory=list)
     shock_replay: list[ShockReplay] = Field(default_factory=list)
+    rank: int = Field(default=0, ge=0)
 
 
 class Intervention(GuardianModel):
@@ -215,6 +238,7 @@ __all__ = [
     "MarketState",
     "Position",
     "PreviewResult",
+    "ProxyParams",
     "RiskReport",
     "ShockReplay",
     "Side",

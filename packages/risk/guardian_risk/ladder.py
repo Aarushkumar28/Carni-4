@@ -318,8 +318,25 @@ class LadderDecision:
     usage: tuple[StrategyBudget, ...]
     feasible: bool
     reason: str
+    manual_breach: bool = False
+    manual_reason: str = ""
     iterations: int = 0
     simulated: bool = True
+
+
+def _manual_suggestion(budgets: BudgetReport) -> tuple[bool, str]:
+    """Separate, suggest-only note when MANUAL exceeds its own budget."""
+    manual = next(
+        (budget for budget in budgets.strategies if budget.strategy_id == MANUAL_STRATEGY_ID),
+        None,
+    )
+    if manual is None or not manual.breached:
+        return False, ""
+    return True, (
+        f"MANUAL uses {manual.utilization:.0%} of its own budget "
+        f"({manual.used:,.0f} of {manual.budget:,.0f}); manual review suggested, "
+        "never auto-reduced"
+    )
 
 
 def ladder_decision(
@@ -351,6 +368,7 @@ def ladder_decision(
     es_before = budgets.total_used
 
     if level is LadderLevel.GREEN:
+        manual_breach, manual_reason = _manual_suggestion(budgets)
         return LadderDecision(
             level=level,
             utilization=utilization,
@@ -363,12 +381,15 @@ def ladder_decision(
             usage=budgets.strategies,
             feasible=True,
             reason=f"ES95 uses {utilization:.0%} of budget; no action suggested",
+            manual_breach=manual_breach,
+            manual_reason=manual_reason,
         )
 
     selection = select_targets(budgets, matrix, confidence, uniform)
     solution, selected = resolve_scale(
         book, market, scenarios, total_budget, selection, confidence, pnl=matrix
     )
+    manual_breach, manual_reason = _manual_suggestion(budgets)
     reason = (
         f"ES95 uses {utilization:.0%} of budget; rule {selected.rule}; suggest scaling "
         f"{', '.join(selected.targets) if selected.targets else 'no strategy'} "
@@ -386,6 +407,8 @@ def ladder_decision(
         usage=budgets.strategies,
         feasible=solution.feasible,
         reason=reason,
+        manual_breach=manual_breach,
+        manual_reason=manual_reason,
         iterations=solution.iterations,
     )
 

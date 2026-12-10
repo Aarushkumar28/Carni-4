@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from fixtures import demo_book, market, short_eth_hedge_book
+from fixtures import demo_book, demo_scenarios, market, short_eth_hedge_book
 
 from guardian_risk.collision import collision_report, pair_collision
 from guardian_risk.ledger import (
@@ -13,7 +13,7 @@ from guardian_risk.ledger import (
     UnderlyingExposure,
     exposure_vectors,
 )
-from guardian_risk.models import Position
+from guardian_risk.models import Instrument, InstrumentKind, Position
 from guardian_risk.regime import RegimeState
 from guardian_risk.scenarios import ScenarioHistory, bootstrap_scenarios
 from guardian_risk.tail import PnLMatrix, build_pnl_matrix
@@ -159,3 +159,47 @@ def test_zero_variance_column_and_zero_exposure_are_safe() -> None:
     assert pair.rho_stress == 0.0
     assert pair.cos == 0.0
     assert pair.score == 0.0
+
+
+def test_trend_proxy_is_a_stress_hedge_but_not_a_perfect_mirror() -> None:
+    scenario_set = demo_scenarios(k=600, seed=11)
+    pnl = build_pnl_matrix(demo_book(), market(), scenario_set)
+    pair = pair_collision(pnl, scenario_set.regimes, "s-btc-short-vol", "s-trend")
+    assert pair.rho_stress < -0.5
+    assert pair.rho_stress > -1.0
+    assert pair.jump < 0.0
+
+
+def test_no_demo_pair_has_absolute_correlation_one() -> None:
+    pnl, regimes = scenario_inputs()
+    report = collision_report(
+        pnl,
+        regimes,
+        exposures=exposure_vectors(
+            demo_book(),
+            market(),
+            allocations={"s-btc-short-vol": 300_000, "s-trend": 100_000},
+        ),
+    )
+    for pair in report.pairs:
+        assert abs(pair.rho_calm) < 1.0 - 1e-9
+        assert abs(pair.rho_stress) < 1.0 - 1e-9
+        assert abs(pair.jump) < 2.0 - 1e-9
+
+
+def test_identical_strategies_are_perfectly_correlated() -> None:
+    instrument = Instrument(
+        symbol="BTCUSD", underlying="BTC", kind=InstrumentKind.PERP, multiplier=1.0
+    )
+    book = [
+        Position(strategy_id="a", instrument=instrument, size=1.0, avg_price=100_000),
+        Position(strategy_id="b", instrument=instrument, size=1.0, avg_price=100_000),
+    ]
+    shocks, regimes = scenarios()
+    scenario_set = bootstrap_scenarios(
+        ScenarioHistory(shocks=shocks), k=60, seed=5, horizon_days=1, regimes=regimes
+    )
+    pnl = build_pnl_matrix(book, market(), scenario_set)
+    pair = pair_collision(pnl, scenario_set.regimes, "a", "b")
+    assert pair.rho_calm == pytest.approx(1.0)
+    assert pair.rho_stress == pytest.approx(1.0)

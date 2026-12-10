@@ -1,9 +1,11 @@
 """Shared deterministic fixtures for risk tests.
 
 The book has two short-vol sellers, a trend follower modelled as a convex
-long-gamma proxy (long ATM straddle with near-flat delta) and two unattributed
-MANUAL positions: a short ETH perp hedge and a long BTC perp that adds to the
-downside tail.
+long-gamma proxy instrument and two unattributed MANUAL positions: a short ETH
+perp hedge and a long BTC perp that adds to the downside tail.
+
+Candidate fixtures C (another BTC options seller) and D (another trend
+follower) are used by the candidate ranking tests.
 """
 
 from __future__ import annotations
@@ -12,12 +14,20 @@ from datetime import UTC, datetime
 
 import numpy as np
 
-from guardian_risk.models import Instrument, InstrumentKind, MarketState, Position
+from guardian_risk.models import (
+    Instrument,
+    InstrumentKind,
+    MarketState,
+    Position,
+    ProxyParams,
+)
 from guardian_risk.regime import RegimeState
 from guardian_risk.scenarios import ScenarioHistory, bootstrap_scenarios
 
 NOW = datetime(2026, 1, 5, 12, 0, tzinfo=UTC)
 EXPIRY = datetime(2026, 3, 1, 8, 0, tzinfo=UTC)
+
+TREND_SIZE = 12_000.0
 
 
 def market() -> MarketState:
@@ -49,6 +59,24 @@ def _perp(underlying: str) -> Instrument:
     )
 
 
+def trend_proxy(underlying: str = "BTC") -> Instrument:
+    """Convex long-gamma proxy with its own spot, abs-spot and IV parameters.
+
+    P&L per unit = size * multiplier * (
+        spot_beta * r + abs_spot_beta * |r| + iv_beta * dIV
+    ) with r the relative spot move and dIV the additive IV change. The
+    abs-spot term supplies convexity in either direction; the small IV beta
+    keeps it a stress hedge without making it an exact mirror of short vol.
+    """
+    return Instrument(
+        symbol=f"{underlying}-TREND-PROXY",
+        underlying=underlying,
+        kind=InstrumentKind.PROXY,
+        multiplier=1.0,
+        proxy=ProxyParams(spot_beta=0.0, abs_spot_beta=4.0, iv_beta=0.5),
+    )
+
+
 def demo_book() -> list[Position]:
     """Two short strangles, a long-gamma trend proxy and two MANUAL legs."""
     return [
@@ -76,18 +104,12 @@ def demo_book() -> list[Position]:
             size=-5_000.0,
             avg_price=110,
         ),
-        # Long-gamma proxy: long ATM call and put, near-flat delta.
+        # Long-gamma proxy: near-flat spot delta, convex in |spot move|, long vega.
         Position(
             strategy_id="s-trend",
-            instrument=_option(InstrumentKind.CALL, "BTC", 100_000),
-            size=2_000.0,
-            avg_price=4_300,
-        ),
-        Position(
-            strategy_id="s-trend",
-            instrument=_option(InstrumentKind.PUT, "BTC", 100_000),
-            size=2_000.0,
-            avg_price=4_300,
+            instrument=trend_proxy(),
+            size=TREND_SIZE,
+            avg_price=0.0,
         ),
         # MANUAL: short ETH perp hedge plus long BTC perp that adds to the tail.
         Position(strategy_id=None, instrument=_perp("ETH"), size=-10.0, avg_price=4_000),
@@ -98,6 +120,44 @@ def demo_book() -> list[Position]:
 def short_eth_hedge_book() -> list[Position]:
     """Two short strangles, long-gamma proxy and only the short ETH hedge."""
     return [position for position in demo_book() if position.instrument.symbol != "BTCUSD"]
+
+
+def candidate_btc_seller() -> list[Position]:
+    """Candidate C: another BTC options seller (short ATM straddle)."""
+    return [
+        Position(
+            strategy_id="c-btc-seller",
+            instrument=_option(InstrumentKind.CALL, "BTC", 100_000),
+            size=-2_000.0,
+            avg_price=4_300,
+        ),
+        Position(
+            strategy_id="c-btc-seller",
+            instrument=_option(InstrumentKind.PUT, "BTC", 100_000),
+            size=-2_000.0,
+            avg_price=4_300,
+        ),
+    ]
+
+
+def candidate_trend() -> list[Position]:
+    """Candidate D: another trend follower using the same convex proxy."""
+    return [
+        Position(
+            strategy_id="d-trend",
+            instrument=trend_proxy(),
+            size=6_000.0,
+            avg_price=0.0,
+        ),
+    ]
+
+
+def demo_candidates() -> dict[str, list[Position]]:
+    """C and D candidates keyed by candidate id."""
+    return {
+        "c-btc-seller": candidate_btc_seller(),
+        "d-trend": candidate_trend(),
+    }
 
 
 def demo_history(rows: int = 600) -> tuple[np.ndarray, list[RegimeState]]:

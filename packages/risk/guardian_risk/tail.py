@@ -55,45 +55,77 @@ def _column(pnl: PnLMatrix, strategy_id: str) -> FloatArray:
 
 
 def _option_value(
-    spot: float,
+    spot: float | FloatArray,
     strike: float,
     tau: float,
-    sigma: float,
+    sigma: float | FloatArray,
     rate: float,
     kind: str,
-) -> float:
-    return float(bs_price(spot, strike, max(tau, 0.0), sigma, rate, kind=kind))
+) -> FloatArray:
+    return bs_price(spot, strike, max(tau, 0.0), sigma, rate, kind=kind)
+
+
+def _spot_paths(market: MarketState, shocks: FloatArray) -> dict[str, FloatArray]:
+    """Multiplicative spot paths, ``S' = S exp(dlogS)``."""
+    return {
+        "BTC": market.spot["BTC"] * np.exp(shocks[:, 0]),
+        "ETH": market.spot["ETH"] * np.exp(shocks[:, 1]),
+    }
+
+
+def _iv_paths(market: MarketState, shocks: FloatArray) -> dict[str, FloatArray]:
+    """Additive IV paths clipped at zero."""
+    return {
+        "BTC": np.maximum(market.atm_iv["BTC"] + shocks[:, 2], 0.0),
+        "ETH": np.maximum(market.atm_iv["ETH"] + shocks[:, 3], 0.0),
+    }
 
 
 def _position_pnl(
     position: Position,
     market: MarketState,
-    ts: float,
-    spot: dict[str, float],
-    iv: dict[str, float],
-) -> float:
+    horizon_years: float,
+    spot: dict[str, FloatArray],
+    iv: dict[str, FloatArray],
+) -> FloatArray:
+    """P&L for one position across every scenario, as a vector."""
     instrument = position.instrument
     underlying = instrument.underlying
     old_spot = market.spot[underlying]
-    new_spot = spot[underlying]
     multiplier = instrument.multiplier
+    size = position.size
+
     if instrument.kind is InstrumentKind.PERP:
-        return (new_spot - old_spot) * multiplier * position.size
+        return (spot[underlying] - old_spot) * multiplier * size
+
+    if instrument.kind is InstrumentKind.PROXY:
+        params = instrument.proxy
+        if params is None:
+            raise ValueError("proxy instrument requires proxy parameters")
+        relative = spot[underlying] / old_spot - 1.0
+        change_iv = iv[underlying] - market.atm_iv[underlying]
+        return (
+            (
+                params.spot_beta * relative
+                + params.abs_spot_beta * np.abs(relative)
+                + params.iv_beta * change_iv
+            )
+            * multiplier
+            * size
+        )
 
     if instrument.strike is None or instrument.expiry is None:
         raise ValueError("option instrument requires strike and expiry")
     strike = instrument.strike
-    old_tau = max((instrument.expiry - market.ts).total_seconds() / (365.0 * 86_400.0), 0.0)
-    new_tau = max(
-        (instrument.expiry - market.ts).total_seconds() / (365.0 * 86_400.0) - ts,
-        0.0,
-    )
+    tau = (instrument.expiry - market.ts).total_seconds() / (365.0 * 86_400.0)
+    old_tau = max(tau, 0.0)
+    new_tau = max(tau - horizon_years, 0.0)
     kind = instrument.kind.value
-    old_value = _option_value(
-        old_spot, strike, old_tau, market.atm_iv[underlying], market.rate, kind
+    old_value = float(
+        _option_value(old_spot, strike, old_tau, market.atm_iv[underlying], market.rate, kind)
     )
-    new_value = _option_value(new_spot, strike, new_tau, iv[underlying], market.rate, kind)
-    return (new_value - old_value) * multiplier * position.size
+    new_values = _option_value(spot[underlying], strike, new_tau, iv[underlying], market.rate, kind)
+    return (new_values - old_value) * multiplier * size
 
 
 def build_pnl_matrix(
@@ -105,28 +137,23 @@ def build_pnl_matrix(
 
     Spot shocks are multiplicative: ``S' = S exp(dlogS)``. IV shocks are
     additive in volatility units and clipped at zero. Options are revalued at
-    the horizon, so time decay is included.
+    the horizon, so time decay is included. Pricing is vectorised across
+    scenarios: one Black-Scholes call per position, not one per scenario.
     """
     book = list(positions)
     strategy_ids = tuple(sorted({resolve_strategy_id(position.strategy_id) for position in book}))
     column_of = {strategy_id: index for index, strategy_id in enumerate(strategy_ids)}
     horizon_years = scenarios.horizon_days / 365.0
     values = np.zeros((len(scenarios), len(strategy_ids)), dtype=np.float64)
+    shocks = np.asarray(scenarios.shocks, dtype=np.float64)
+    spot = _spot_paths(market, shocks)
+    iv = _iv_paths(market, shocks)
 
-    for row, shock in enumerate(scenarios.shocks):
-        spot = {
-            "BTC": market.spot["BTC"] * float(np.exp(shock[0])),
-            "ETH": market.spot["ETH"] * float(np.exp(shock[1])),
-        }
-        iv = {
-            "BTC": max(market.atm_iv["BTC"] + float(shock[2]), 0.0),
-            "ETH": max(market.atm_iv["ETH"] + float(shock[3]), 0.0),
-        }
-        for position in book:
-            strategy_id = resolve_strategy_id(position.strategy_id)
-            values[row, column_of[strategy_id]] += _position_pnl(
-                position, market, horizon_years, spot, iv
-            )
+    for position in book:
+        strategy_id = resolve_strategy_id(position.strategy_id)
+        values[:, column_of[strategy_id]] += _position_pnl(
+            position, market, horizon_years, spot, iv
+        )
 
     return PnLMatrix(
         values=values,
@@ -221,11 +248,15 @@ def bootstrap_ci(
     if values.size == 0:
         raise ValueError("losses must not be empty")
     point = var_es(values, confidence).es
+    k = _tail_size(int(values.size), confidence)
     rng = np.random.default_rng(seed)
     estimates = np.empty(n_boot, dtype=np.float64)
-    for index in range(n_boot):
-        sample = rng.choice(values, size=values.size, replace=True)
-        estimates[index] = var_es(sample, confidence).es
+    chunk = 256
+    for start in range(0, n_boot, chunk):
+        stop = min(start + chunk, n_boot)
+        samples = rng.choice(values, size=(stop - start, values.size), replace=True)
+        tail = np.partition(samples, values.size - k, axis=1)[:, values.size - k :]
+        estimates[start:stop] = tail.mean(axis=1)
     alpha = (1.0 - level) / 2.0
     lower, upper = np.quantile(estimates, [alpha, 1.0 - alpha])
     return ConfidenceInterval(
@@ -233,7 +264,7 @@ def bootstrap_ci(
         lower=float(lower),
         upper=float(upper),
         n_boot=n_boot,
-        tail_size=_tail_size(int(values.size), confidence),
+        tail_size=k,
     )
 
 

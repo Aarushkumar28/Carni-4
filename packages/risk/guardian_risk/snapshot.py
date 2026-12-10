@@ -4,6 +4,9 @@
 book, and returns tail risk, marginal attribution, budgets, regime-conditional
 collisions and the ladder suggestion. Everything is computed; nothing is
 auto-executed.
+
+The snapshot and preview share a ``RiskContext`` (scenario set plus base P&L),
+so preview ES before is exactly the snapshot ES95 for the same inputs.
 """
 
 from __future__ import annotations
@@ -11,11 +14,16 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-import numpy as np
-
 from guardian_risk.budgets import BudgetReport, StrategyBudget, build_budgets
 from guardian_risk.collision import collision_report
 from guardian_risk.confidence import assess_confidence
+from guardian_risk.context import (
+    DEFAULT_HORIZON_DAYS,
+    DEFAULT_K,
+    RiskCache,
+    RiskContext,
+    build_context,
+)
 from guardian_risk.ladder import LadderDecision, LadderPolicy, ladder_decision
 from guardian_risk.ledger import exposure_vectors
 from guardian_risk.models import (
@@ -25,27 +33,10 @@ from guardian_risk.models import (
     Position,
     RiskReport,
 )
-from guardian_risk.regime import (
-    RegimeObservation,
-    RegimeState,
-    RuleBasedRegime,
-    classify_series,
-)
-from guardian_risk.scenarios import (
-    ScenarioHistory,
-    ScenarioSet,
-    bootstrap_scenarios,
-)
-from guardian_risk.tail import (
-    bootstrap_ci,
-    build_pnl_matrix,
-    marginal_es,
-    var_es,
-)
+from guardian_risk.regime import RegimeState
+from guardian_risk.scenarios import ScenarioHistory, ScenarioSet
+from guardian_risk.tail import bootstrap_ci, marginal_es, var_es
 
-DEFAULT_K = 3_000
-DEFAULT_HORIZON_DAYS = 2.0
-DEFAULT_HISTORY_ROWS = 600
 DEFAULT_BUDGET_FRACTION = 0.9
 CI_RESAMPLES = 1_000
 
@@ -65,52 +56,8 @@ class RiskSnapshot:
     n_scenarios: int
     horizon_days: float
     seed: int
+    context: RiskContext
     simulated: bool = True
-
-
-def _synthetic_history(
-    seed: int,
-    market: MarketState,
-    rows: int = DEFAULT_HISTORY_ROWS,
-) -> tuple[ScenarioHistory, list[RegimeState]]:
-    """Seeded proxy history with correlated BTC/ETH moves and IV up on sells.
-
-    This is simulated market data, labelled as such by the snapshot. It exists
-    so the default call needs no external feed; callers can pass real or replay
-    history instead.
-    """
-    rng = np.random.default_rng(seed)
-    common = rng.normal(0.0, 0.025, rows)
-    eth = 0.7 * common + 0.3 * rng.normal(0.0, 0.02, rows)
-    d_iv_btc = -1.5 * common + rng.normal(0.0, 0.01, rows)
-    d_iv_eth = -1.5 * eth + rng.normal(0.0, 0.01, rows)
-    shocks = np.column_stack([common, eth, d_iv_btc, d_iv_eth]).astype(np.float64)
-    detector = RuleBasedRegime()
-    observations = [
-        RegimeObservation(
-            realised_vol=float(abs(common[index]) * np.sqrt(252)),
-            iv_level=market.atm_iv["BTC"],
-            iv_change=float(d_iv_btc[index]),
-        )
-        for index in range(rows)
-    ]
-    return ScenarioHistory(shocks=shocks), classify_series(detector, observations)
-
-
-def _regimes_from_shocks(
-    shocks: np.ndarray,
-    market: MarketState,
-) -> list[RegimeState]:
-    detector = RuleBasedRegime()
-    observations = [
-        RegimeObservation(
-            realised_vol=float(abs(shocks[index, 0]) * np.sqrt(252)),
-            iv_level=market.atm_iv["BTC"],
-            iv_change=float(shocks[index, 2]),
-        )
-        for index in range(shocks.shape[0])
-    ]
-    return classify_series(detector, observations)
 
 
 def _shares(contributions: dict[str, float]) -> dict[str, float]:
@@ -135,12 +82,14 @@ def snapshot(
     allocations: dict[str, float] | None = None,
     previous_ladder: LadderLevel | None = None,
     policy: LadderPolicy | None = None,
+    cache: RiskCache | None = None,
 ) -> RiskSnapshot:
     """Compute the full risk snapshot for ``book`` under ``market``.
 
     Scenarios are the supplied set, or a seeded bootstrap of ``history``, or a
     seeded synthetic history when neither is given. With no explicit budget
-    the snapshot uses 90% of the computed ES95 as a demo limit.
+    the snapshot uses 90% of the computed ES95 as a demo limit. A supplied
+    ``cache`` reuses the base P&L matrix across repeated calls.
     """
     if seed < 0:
         raise ValueError("seed must be non-negative")
@@ -152,25 +101,19 @@ def snapshot(
         raise ValueError("confidence must lie strictly between 0 and 1")
 
     positions = list(book)
-    if scenarios is None:
-        if history is None:
-            history, generated_regimes = _synthetic_history(seed, market)
-            regimes: Sequence[RegimeState] = generated_regimes
-        else:
-            regimes = (
-                history_regimes
-                if history_regimes is not None
-                else _regimes_from_shocks(history.shocks, market)
-            )
-        scenarios = bootstrap_scenarios(
-            history,
-            k=k,
-            seed=seed,
-            horizon_days=horizon_days,
-            regimes=regimes,
-        )
-
-    pnl = build_pnl_matrix(positions, market, scenarios)
+    context = build_context(
+        positions,
+        market,
+        seed,
+        k=k,
+        horizon_days=horizon_days,
+        scenarios=scenarios,
+        history=history,
+        history_regimes=history_regimes,
+        cache=cache,
+    )
+    pnl = context.pnl
+    scenario_set = context.scenarios
     es = var_es(pnl.losses(), confidence)
     interval = bootstrap_ci(pnl.losses(), confidence=confidence, n_boot=CI_RESAMPLES, seed=seed + 7)
     assessment = assess_confidence(interval)
@@ -183,7 +126,7 @@ def snapshot(
     ladder = ladder_decision(
         positions,
         market,
-        scenarios,
+        scenario_set,
         total_budget=budget,
         allocations=allocations,
         previous=previous_ladder,
@@ -192,7 +135,7 @@ def snapshot(
         pnl=pnl,
     )
     exposures = exposure_vectors(positions, market, allocations=allocations)
-    collisions = collision_report(pnl, scenarios.regimes, exposures=exposures)
+    collisions = collision_report(pnl, scenario_set.regimes, exposures=exposures)
 
     report = RiskReport(
         es95=es.es,
@@ -212,9 +155,10 @@ def snapshot(
         ci_width=interval.upper - interval.lower,
         budget=budget,
         strategy_ids=pnl.strategy_ids,
-        n_scenarios=len(scenarios),
-        horizon_days=scenarios.horizon_days,
+        n_scenarios=len(scenario_set),
+        horizon_days=scenario_set.horizon_days,
         seed=seed,
+        context=context,
     )
 
 

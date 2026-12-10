@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import pytest
-from fixtures import demo_book, demo_scenarios, market
+from fixtures import demo_book, demo_candidates, demo_scenarios, market
 
+from guardian_risk import snapshot
 from guardian_risk.models import Instrument, InstrumentKind, Position
-from guardian_risk.preview import preview_candidate
+from guardian_risk.preview import preview_candidate, rank_candidates
 from guardian_risk.scenarios import deterministic_grid
 from guardian_risk.tail import build_pnl_matrix, var_es
+
+WEIGHTS = {
+    "s-btc-short-vol": 4.0,
+    "s-eth-short-vol": 3.0,
+    "s-trend": 2.0,
+    "MANUAL": 1.0,
+}
 
 
 def candidate() -> list[Position]:
@@ -103,3 +111,71 @@ def test_preview_accepts_bootstrap_scenarios() -> None:
     assert result.es_before > 0
     assert result.es_after >= 0
     assert result.collisions
+
+
+def test_preview_es_before_equals_snapshot_es95_for_same_inputs() -> None:
+    scenarios = demo_scenarios(k=300, seed=11)
+    snap = snapshot(demo_book(), market(), seed=11, k=300, scenarios=scenarios)
+    empty = preview_candidate(
+        demo_book(), [], market(), scenarios, "s-empty", 0.0, base=snap.context
+    )
+    assert empty.es_before == snap.report.es95
+    assert empty.es_after == snap.report.es95
+    assert empty.marginal == 0.0
+    assert empty.collisions == []
+
+
+def test_preview_reuses_the_base_pnl_matrix_and_only_reprices_candidate() -> None:
+    scenarios = demo_scenarios(k=300, seed=11)
+    snap = snapshot(demo_book(), market(), seed=11, k=300, scenarios=scenarios)
+    result = preview_candidate(
+        demo_book(), candidate(), market(), scenarios, "s-new", 50_000, base=snap.context
+    )
+    assert result.es_before == snap.report.es95
+    rebuilt = var_es(
+        build_pnl_matrix(demo_book() + candidate(), market(), scenarios).losses(), 0.95
+    ).es
+    assert result.es_after == pytest.approx(rebuilt)
+    assert result.es_after > result.es_before
+    assert snap.report.contributions["MANUAL"] > 0
+
+
+def test_preview_rejects_a_base_for_a_different_book() -> None:
+    scenarios = demo_scenarios(k=100, seed=3)
+    snap = snapshot(demo_book(), market(), seed=3, k=100, scenarios=scenarios)
+    with pytest.raises(ValueError, match="different book"):
+        preview_candidate(
+            demo_book()[:-1],
+            candidate(),
+            market(),
+            scenarios,
+            "s-new",
+            10_000,
+            base=snap.context,
+        )
+
+
+def test_rank_candidates_orders_by_change_in_es95() -> None:
+    scenarios = demo_scenarios(k=600, seed=11)
+    snap = snapshot(demo_book(), market(), seed=11, k=600, scenarios=scenarios)
+    ranked = rank_candidates(
+        demo_book(),
+        demo_candidates(),
+        market(),
+        11,
+        k=600,
+        scenarios=scenarios,
+        allocation=WEIGHTS,
+        base=snap.context,
+    )
+    assert [result.rank for result in ranked] == [1, 2]
+    assert [result.candidate_id for result in ranked] == ["d-trend", "c-btc-seller"]
+    assert ranked[0].marginal < 0.0
+    assert ranked[1].marginal > 0.0
+    assert ranked == sorted(ranked, key=lambda result: result.marginal)
+    assert all(result.es_before == snap.report.es95 for result in ranked)
+    assert all(result.collisions for result in ranked)
+
+
+def test_rank_candidates_is_empty_without_candidates() -> None:
+    assert rank_candidates(demo_book(), {}, market(), 11, k=100) == []

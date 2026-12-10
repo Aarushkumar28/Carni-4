@@ -207,16 +207,41 @@ required one-line reasons.
   `uniform=True` restores the earlier all-contributors rule. The scale solver
   bisects the largest common scale in [0, 1] that keeps ES95 within budget and
   verifies it.
-- **Fixtures:** the trend follower is a convex long-gamma proxy: a long ATM BTC
-  straddle (2000 calls and 2000 puts at 100k, 0.001 multiplier) with near-flat
-  delta. It is a proxy for trend-following convexity, not a live strategy. The
-  demo book also carries two MANUAL legs: a short ETH perp hedge and a long BTC
-  perp that adds to the downside tail.
-- **Preview:** ES before/after is a full reprice of the book with the candidate
-  added; `marginal` is the ES difference and `delta_pct` divides by ES before.
-  Collisions are filtered to pairs involving the candidate. `shock_replay`
-  stays empty until dated replay history exists in Phase 2, because
-  `ShockReplay.day` needs real dates and scenarios carry none today.
+- **Fixtures:** the trend follower is a convex long-gamma *proxy instrument*
+  (`InstrumentKind.PROXY`), not an option straddle. Its P&L per unit is
+  `spot_beta * r + abs_spot_beta * |r| + iv_beta * dIV` with `r` the relative
+  spot move and `dIV` the additive IV change. The demo proxy uses
+  `spot_beta=0`, `abs_spot_beta=4`, `iv_beta=0.5`, size 12,000. The abs-spot
+  term gives two-sided convexity; the IV term makes it a stress hedge. This is
+  a documented proxy for trend-following convexity, not a tradeable instrument,
+  and its exposure vector treats abs-spot as dollar gamma per 1% move. The demo
+  book also carries two MANUAL legs: a short ETH perp hedge and a long BTC perp
+  that adds to the downside tail.
+- **Correlation artifact:** the earlier trend proxy was a long ATM BTC straddle.
+  With only BTC spot and BTC IV as drivers it was an almost exact mirror of the
+  short BTC strangle, so the pair correlation printed as -1.00. The proxy now
+  has its own spot, abs-spot and IV coefficients, and the short-vol vs trend
+  stress correlation is strongly negative (about -0.72 at K=3000, seed 11) but
+  not -1. A test asserts no pair in the demo book reaches |rho| = 1, and a
+  separate test asserts two byte-identical strategies do reach 1.
+- **Preview:** ES before/after reuses the snapshot's base scenario set and base
+  P&L matrix through `RiskContext`; only the candidate is repriced, and its
+  columns are added to the base matrix (adding to an existing column when the
+  candidate reuses a strategy id). Therefore `preview.es_before` is *exactly*
+  `snapshot.report.es95` for the same book, seed and scenario set. The earlier
+  checkpoint differed only because preview was given the fixture bootstrap set
+  while snapshot built its own synthetic history from the same seed; those are
+  different histories, not a numerical inconsistency. `marginal` is the ES
+  difference and `delta_pct` divides by ES before. Collisions are filtered to
+  pairs involving the candidate. `shock_replay` stays empty until dated replay
+  history exists in Phase 2, because `ShockReplay.day` needs real dates and
+  scenarios carry none today.
+- **Candidate ranking:** `risk.rank_candidates(book, candidates, market, seed)`
+  builds one base context, previews every candidate against it, and sorts by
+  `marginal` ascending (most risk-reducing first, ties by candidate id). Each
+  result carries the normal preview fields plus a 1-based `rank`. The fixture
+  ranks candidate D (another trend follower) first and C (another BTC options
+  seller) second at K=3000, seed 11.
 - **Snapshot:** `risk.snapshot(book, market, seed)` uses K=3000 bootstrap
   scenarios over a 2-day horizon by default, a 1000-resample bootstrap CI
   seeded with `seed + 7`, and a demo budget of 90% of the computed ES95 unless
@@ -225,3 +250,24 @@ required one-line reasons.
   everything `simulated=True`, and documents that callers should pass real or
   replay history. `shares` are positive marginal contributions normalised to
   sum to one. The snapshot never executes anything.
+- **Performance:** `build_pnl_matrix` is vectorised across scenarios (one
+  Black-Scholes call per position instead of one per scenario), and
+  `bootstrap_ci` resamples in chunks with `np.partition` instead of a Python
+  loop. At K=3000, seed 11, snapshot dropped from about 2.5 s to about 50 ms and
+  a cached preview from about 4.8 s to about 8 ms on the development machine.
+  `RiskCache` is an explicit object keyed by book hash + seed + scenario digest,
+  not module-global state; a caller that wants reuse passes the same cache or
+  the `RiskContext` from a snapshot. Interactive paths may use K=1000; the
+  checkpoint uses K=3000.
+- **Ladder and MANUAL:** a MANUAL budget breach produces a separate
+  `manual_breach` flag and `manual_reason` text on the ladder decision. It is
+  never added to `targets`, never scaled, and never auto-executed. Strategy
+  targets are still chosen only from non-MANUAL positive contributors.
+- **Fingerprint:** rules-only for now; no clustering or model inference.
+  Archetype scores count deterministic evidence from the strategy's exposure
+  vector (short/long vega and gamma, dominant net delta, positive theta with
+  small gamma/vega, gross leverage) and are softmax-normalised into a
+  distribution. `top_factors` quotes the rules that fired and `confidence` is
+  `0.5 + 0.5 * (p_top - p_second)`. Clustering remains the Phase 2 upgrade;
+  the rule path is the documented fallback.
+

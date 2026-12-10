@@ -139,8 +139,7 @@ def test_apply_target_scale_leaves_manual_and_hedges_untouched() -> None:
     assert by_symbol["put-BTC-95000"].size == pytest.approx(0.0)
     assert by_symbol["ETHUSD"].size == pytest.approx(-10.0)
     assert by_symbol["BTCUSD"].size == pytest.approx(1.0)
-    assert by_symbol["call-BTC-100000"].size == pytest.approx(2_000.0)
-    assert by_symbol["put-BTC-100000"].size == pytest.approx(2_000.0)
+    assert by_symbol["BTC-TREND-PROXY"].size == pytest.approx(12_000.0)
 
 
 def test_solve_scale_returns_one_when_already_under_budget() -> None:
@@ -287,3 +286,38 @@ def test_manual_sizes_are_never_changed_by_a_decision() -> None:
 def test_decision_rejects_bad_confidence() -> None:
     with pytest.raises(ValueError, match="confidence"):
         ladder_decision(book(), market(), scenarios(), total_budget=1_000, confidence=1.0)
+
+
+def test_manual_breach_is_a_separate_suggestion_never_a_target() -> None:
+    full = es_of(book())
+    decision = ladder_decision(
+        book(),
+        market(),
+        scenarios(),
+        total_budget=full * 0.9,
+        allocations=WEIGHTS,
+    )
+    assert decision.manual_breach is True
+    assert "MANUAL" in decision.manual_reason
+    assert "manual review" in decision.manual_reason
+    assert "never auto-reduced" in decision.manual_reason
+    assert MANUAL_STRATEGY_ID not in decision.targets
+    suggested = apply_target_scale(book(), decision.scale, targets=decision.targets)
+    manual_before = [position.size for position in book() if position.strategy_id is None]
+    manual_after = [position.size for position in suggested if position.strategy_id is None]
+    assert manual_after == manual_before
+
+
+def test_no_manual_suggestion_when_manual_is_within_budget() -> None:
+    full = es_of(book())
+    allocations = {**WEIGHTS, MANUAL_STRATEGY_ID: 100.0}
+    decision = ladder_decision(
+        book(),
+        market(),
+        scenarios(),
+        total_budget=full * 3.0,
+        allocations=allocations,
+    )
+    assert decision.level is LadderLevel.GREEN
+    assert decision.manual_breach is False
+    assert decision.manual_reason == ""
