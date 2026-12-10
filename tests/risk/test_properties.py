@@ -9,9 +9,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import numpy as np
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from guardian_risk.collision import pair_collision
 from guardian_risk.models import Instrument, InstrumentKind, MarketState, Position
 from guardian_risk.scenarios import deterministic_grid
 from guardian_risk.tail import build_pnl_matrix, scale_positions, var_es
@@ -84,3 +86,22 @@ def test_es_is_non_negative_and_at_least_var(factor: float) -> None:
     pnl = build_pnl_matrix(scale_positions(book(), factor), market(), deterministic_grid(5))
     result = var_es(pnl.losses(), confidence=0.95)
     assert result.es >= result.var >= 0.0
+
+
+@settings(max_examples=25, deadline=None)
+@given(
+    pair=st.tuples(
+        st.sampled_from(("MANUAL", "s-btc-short-vol", "s-trend")),
+        st.sampled_from(("MANUAL", "s-btc-short-vol", "s-trend")),
+    )
+)
+def test_collision_score_is_symmetric_and_bounded(pair: tuple[str, str]) -> None:
+    a, b = pair
+    scenarios = deterministic_grid(3)
+    pnl = build_pnl_matrix(book(), market(), scenarios)
+    forward = pair_collision(pnl, scenarios.regimes, a, b)
+    backward = pair_collision(pnl, scenarios.regimes, b, a)
+    assert 0.0 <= forward.score <= 1.0
+    assert forward.score == pytest.approx(backward.score, abs=1e-12)
+    assert forward.rho_stress == pytest.approx(backward.rho_stress, abs=1e-12)
+    assert forward.coexceed == pytest.approx(backward.coexceed, abs=1e-12)

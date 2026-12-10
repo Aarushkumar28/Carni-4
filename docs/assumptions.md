@@ -183,3 +183,9 @@ required one-line reasons.
   VaR is the k-th largest loss, ES the mean of the k largest, both floored at
   zero so a profitable tail is not a risk charge. Marginal ES is the mean loss
   of each strategy over the same tail set and sums to the unfloored ES.
+- **Collision:** calm and stress Pearson correlations use only scenarios in
+  that regime, and return 0 when there are fewer than three observations.
+  `score = 0.5 rho_stress+ + 0.3 rho_calm+ + 0.2 cos+` when exposure vectors
+  exist, otherwise `0.7 rho_stress+ + 0.3 rho_calm+`, clipped to [0, 1].
+  `coexceed` is the share of scenarios where both strategies are in their own
+  95% loss tail. Pairs are unordered and sorted riskiest first.
