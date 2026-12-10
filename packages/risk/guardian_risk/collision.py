@@ -8,6 +8,8 @@ exposure-vector cosine similarity into a single symmetric score in [0, 1].
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
 from itertools import combinations
 
 import numpy as np
@@ -142,4 +144,65 @@ def collision_report(
     return CollisionReport(pairs=pairs)
 
 
-__all__ = ["collision_report", "pair_collision"]
+@dataclass(frozen=True)
+class DatedPnL:
+    """Dated P&L observations per strategy with one regime label per day.
+
+    ``dates``, ``regimes`` and every series must have the same length. Dates are
+    labels only; this type never reads the clock.
+    """
+
+    dates: tuple[date, ...]
+    pnl: Mapping[str, Sequence[float]]
+    regimes: Sequence[RegimeState]
+
+
+def empirical_collision(sample: DatedPnL, confidence: float = 0.95) -> CollisionReport:
+    """Empirical calm/stress correlation and jump per pair from dated P&L.
+
+    This is the optional historical counterpart to the scenario-based measure.
+    It does not use exposures, so ``score`` falls back to
+    ``0.7 * stress_rho+ + 0.3 * calm_rho+``. ``jump`` is
+    ``stress_rho - calm_rho``. A regime with fewer than three observations
+    reports zero correlation. Nothing here is wired to the API yet; Phase 2
+    feeds it a replayed P&L series.
+    """
+    if not 0.0 < confidence < 1.0:
+        raise ValueError("confidence must lie strictly between 0 and 1")
+    rows = len(sample.dates)
+    if rows != len(sample.regimes):
+        raise ValueError("dates and regimes must have the same length")
+    if rows < MIN_OBSERVATIONS:
+        raise ValueError(f"at least {MIN_OBSERVATIONS} observations are required")
+    if len(sample.pnl) < 2:
+        raise ValueError("empirical collision needs at least two strategies")
+
+    strategy_ids = tuple(sorted(sample.pnl))
+    if any(not strategy_id.strip() for strategy_id in strategy_ids):
+        raise ValueError("strategy ids must not be blank")
+    columns: list[FloatArray] = []
+    for strategy_id in strategy_ids:
+        values = np.asarray(sample.pnl[strategy_id], dtype=np.float64)
+        if values.ndim != 1:
+            raise ValueError(f"series {strategy_id!r} must be one-dimensional")
+        if values.size != rows:
+            raise ValueError(f"series {strategy_id!r} length must match the number of dates")
+        if np.any(~np.isfinite(values)):
+            raise ValueError("pnl series must be finite")
+        columns.append(values)
+
+    matrix = PnLMatrix(
+        values=np.column_stack(columns),
+        strategy_ids=strategy_ids,
+        scenario_labels=tuple(day.isoformat() for day in sample.dates),
+        horizon_days=1.0,
+    )
+    return collision_report(matrix, sample.regimes, confidence=confidence)
+
+
+__all__ = [
+    "DatedPnL",
+    "collision_report",
+    "empirical_collision",
+    "pair_collision",
+]
