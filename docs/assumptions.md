@@ -189,3 +189,6 @@ required one-line reasons.
   exist, otherwise `0.7 rho_stress+ + 0.3 rho_calm+`, clipped to [0, 1].
   `coexceed` is the share of scenarios where both strategies are in their own
   95% loss tail. Pairs are unordered and sorted riskiest first.
+- **Budgets:** the ES budget is split by allocated capital, with a missing
+  allocation treated as unit weight. Usage is each strategy's positive
+  marginal ES rescaled so positive usages sum to ES95; hedges use zero budget.
