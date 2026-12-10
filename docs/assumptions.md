@@ -212,3 +212,16 @@ required one-line reasons.
   delta. It is a proxy for trend-following convexity, not a live strategy. The
   demo book also carries two MANUAL legs: a short ETH perp hedge and a long BTC
   perp that adds to the downside tail.
+- **Preview:** ES before/after is a full reprice of the book with the candidate
+  added; `marginal` is the ES difference and `delta_pct` divides by ES before.
+  Collisions are filtered to pairs involving the candidate. `shock_replay`
+  stays empty until dated replay history exists in Phase 2, because
+  `ShockReplay.day` needs real dates and scenarios carry none today.
+- **Snapshot:** `risk.snapshot(book, market, seed)` uses K=3000 bootstrap
+  scenarios over a 2-day horizon by default, a 1000-resample bootstrap CI
+  seeded with `seed + 7`, and a demo budget of 90% of the computed ES95 unless
+  `total_budget` is supplied. When no history is supplied it builds a seeded
+  600-row synthetic history (correlated BTC/ETH moves, IV up on sells), labels
+  everything `simulated=True`, and documents that callers should pass real or
+  replay history. `shares` are positive marginal contributions normalised to
+  sum to one. The snapshot never executes anything.

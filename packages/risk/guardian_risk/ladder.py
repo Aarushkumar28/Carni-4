@@ -332,6 +332,7 @@ def ladder_decision(
     policy: LadderPolicy | None = None,
     confidence: float = 0.95,
     uniform: bool = False,
+    pnl: PnLMatrix | None = None,
 ) -> LadderDecision:
     """Assess utilisation and, if not GREEN, solve a suggested scale-down.
 
@@ -343,8 +344,8 @@ def ladder_decision(
     if not 0.0 < confidence < 1.0:
         raise ValueError("confidence must lie strictly between 0 and 1")
     book = list(positions)
-    pnl = build_pnl_matrix(book, market, scenarios)
-    budgets = build_budgets(pnl, allocations, total_budget, confidence)
+    matrix = pnl if pnl is not None else build_pnl_matrix(book, market, scenarios)
+    budgets = build_budgets(matrix, allocations, total_budget, confidence)
     utilization = budgets.utilization
     level = ladder_level(utilization, previous, policy)
     es_before = budgets.total_used
@@ -364,9 +365,9 @@ def ladder_decision(
             reason=f"ES95 uses {utilization:.0%} of budget; no action suggested",
         )
 
-    selection = select_targets(budgets, pnl, confidence, uniform)
+    selection = select_targets(budgets, matrix, confidence, uniform)
     solution, selected = resolve_scale(
-        book, market, scenarios, total_budget, selection, confidence, pnl=pnl
+        book, market, scenarios, total_budget, selection, confidence, pnl=matrix
     )
     reason = (
         f"ES95 uses {utilization:.0%} of budget; rule {selected.rule}; suggest scaling "
