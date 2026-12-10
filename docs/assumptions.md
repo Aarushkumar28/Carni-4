@@ -173,3 +173,9 @@ required one-line reasons.
   enters calm at 0.35 / 0.015, and holds calm until 0.45 / 0.025. The GMM, if
   built, must implement the same `RegimeDetector` protocol; `iv_level` is
   carried now for that upgrade.
+- **Scenario construction:** every source is seeded explicitly. Bootstrap and
+  stress-weighted draws scale daily shocks by `sqrt(horizon_days)`. The
+  deterministic grid is a base case plus spot -5/-10/-20% crossed with
+  IV +10/+20 vol points with BTC and ETH pinned to correlation one. The
+  stress-weighted source targets 70% stress rows by default and falls back to
+  all history when none was classified stress.
