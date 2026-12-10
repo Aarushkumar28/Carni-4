@@ -24,6 +24,7 @@ from guardian_risk.context import (
     RiskContext,
     build_context,
 )
+from guardian_risk.coverage import scenario_coverage
 from guardian_risk.ladder import LadderDecision, LadderPolicy, ladder_decision
 from guardian_risk.ledger import exposure_vectors
 from guardian_risk.models import (
@@ -137,7 +138,10 @@ def snapshot(
     exposures = exposure_vectors(positions, market, allocations=allocations)
     collisions = collision_report(pnl, scenario_set.regimes, exposures=exposures)
 
+    coverage = scenario_coverage(scenario_set)
     report = RiskReport(
+        coverage_valid=coverage.valid,
+        coverage_note=coverage.note,
         es95=es.es,
         var95=es.var,
         contributions=contributions,

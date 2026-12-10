@@ -139,6 +139,8 @@ class MarketState(GuardianModel):
 
 
 class RiskReport(GuardianModel):
+    coverage_valid: bool = True
+    coverage_note: str = ""
     es95: float = Field(ge=0)
     var95: float = Field(ge=0)
     contributions: dict[str, float]

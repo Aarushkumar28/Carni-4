@@ -10,7 +10,7 @@ nothing is auto-executed.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 
 from guardian_risk.budgets import BudgetReport, StrategyBudget, build_budgets
@@ -319,6 +319,7 @@ class LadderDecision:
     usage: tuple[StrategyBudget, ...]
     feasible: bool
     reason: str
+    coverage_valid: bool = True
     manual_breach: bool = False
     manual_reason: str = ""
     iterations: int = 0
@@ -347,7 +348,7 @@ def _manual_suggestion(budgets: BudgetReport) -> tuple[bool, str]:
     )
 
 
-def ladder_decision(
+def _ladder_decision(
     positions: Iterable[Position],
     market: MarketState,
     scenarios: ScenarioSet,
@@ -439,3 +440,40 @@ __all__ = [
     "target_strategies",
     "targets_from_pnl",
 ]
+
+
+def ladder_decision(
+    positions: Iterable[Position],
+    market: MarketState,
+    scenarios: ScenarioSet,
+    total_budget: float,
+    allocations: dict[str, float] | None = None,
+    previous: LadderLevel | None = None,
+    policy: LadderPolicy | None = None,
+    confidence: float = 0.95,
+    uniform: bool = False,
+    pnl: PnLMatrix | None = None,
+) -> LadderDecision:
+    """Original decision plus additive coverage metadata; ES and actions unchanged."""
+    from guardian_risk.coverage import scenario_coverage
+
+    decision = _ladder_decision(
+        positions,
+        market,
+        scenarios,
+        total_budget,
+        allocations,
+        previous,
+        policy,
+        confidence,
+        uniform,
+        pnl,
+    )
+    coverage = scenario_coverage(scenarios)
+    return replace(
+        decision,
+        coverage_valid=coverage.valid,
+        reason=decision.reason
+        if coverage.valid
+        else f"{decision.reason}; insufficient stress coverage",
+    )
