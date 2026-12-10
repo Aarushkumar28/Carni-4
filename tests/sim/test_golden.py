@@ -40,5 +40,18 @@ def test_seed42_golden() -> None:
     for index, tick in enumerate(replay.ticks):
         previous = replay.ticks[index - 1].snapshot.ladder.level if index else None
         assert tick.snapshot.ladder.level == ladder_level(
-            tick.snapshot.report.es95 / tick.snapshot.budget, previous
+            tick.snapshot.report.es95 / tick.snapshot.budget,
+            previous,
+            min_dwell_ticks=4,
+            ticks_in_level=index
+            - max(
+                (
+                    j
+                    for j in range(index)
+                    if j == 0
+                    or replay.ticks[j].snapshot.ladder.level
+                    != replay.ticks[j - 1].snapshot.ladder.level
+                ),
+                default=0,
+            ),
         )

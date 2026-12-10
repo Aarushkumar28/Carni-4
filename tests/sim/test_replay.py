@@ -1,5 +1,7 @@
 """Replay causality, dated accounting, preview and cache behavior."""
 
+import itertools
+
 import numpy as np
 
 from guardian_risk.context import RiskCache, build_context
@@ -24,7 +26,7 @@ def test_replay_seeking_and_dated_shocks() -> None:
     assert replay.ticks[0].snapshot.ladder.level == LadderLevel.GREEN
     for preview in replay.previews():
         assert len(preview.shock_replay) == 3
-        assert preview.es_before == replay.spike_tick.snapshot.report.es95
+        assert preview.es_before == replay.peak_exposure_tick.snapshot.report.es95
         for shock in preview.shock_replay:
             day = replay.daily.dates.index(shock.day)
             expected = -sum(replay.daily.pnl[s][day] for s in ("A", "B", "MANUAL"))
@@ -56,3 +58,50 @@ def test_future_changes_do_not_change_prior_ticks() -> None:
     second.path.spot["BTC"][10:] *= 2
     second.path.shocks[10:] *= 2
     assert first.at(3).snapshot.report == second.at(3).snapshot.report
+
+
+def test_mixed_coverage_continuous_exposure_and_tick_mtm() -> None:
+    from guardian_sim.strategies import mark
+
+    replay = Replay(seed=42, k=60)
+    replay.finish()
+    for tick in replay.ticks:
+        assert tick.snapshot.context.scenarios.source == "mixed"
+        assert tick.snapshot.report.coverage_valid
+        assert tick.snapshot.n_scenarios == 127
+        positions = list(tick.book) + [p for ps in tick.candidates.values() for p in ps]
+        for strategy in ("A", "C", "D"):
+            assert any(p.strategy_id == strategy and p.size != 0 for p in positions)
+        day = replay.path.dates[tick.index // 4]
+        if day.weekday() in (5, 6):
+            assert any(p.strategy_id == "B" for p in tick.book)
+    a, b = replay.ticks[:2]
+    expected = sum(
+        p.size
+        * p.instrument.multiplier
+        * (mark(p.instrument, b.market) - mark(p.instrument, a.market))
+        for p in a.book
+        if p.strategy_id == "A"
+    )
+    assert np.isclose(replay.intraday.pnl["A"][0], expected)
+    assert len(replay.intraday.dates) == 279
+    pair = next(p for p in replay.collision.pairs if (p.a, p.b) == ("A", "B"))
+    assert pair.n_calm + pair.n_normal + pair.n_stress < 279
+
+
+def test_replay_dwell_and_red_before_peak_loss() -> None:
+    replay = Replay(seed=42, k=3000)
+    replay.finish()
+    transitions = [
+        t
+        for i, t in enumerate(replay.ticks)
+        if i == 0 or t.snapshot.ladder.level != replay.ticks[i - 1].snapshot.ladder.level
+    ]
+    for a, b in itertools.pairwise(transitions):
+        if b.snapshot.ladder.level == LadderLevel.GREEN:
+            assert b.index - a.index >= 4
+    loss = [
+        -sum(replay.daily.pnl[s][i] for s in ("A", "B", "MANUAL")) for i in range(len(replay.path))
+    ]
+    peak = int(np.argmax(loss))
+    assert any(t.snapshot.ladder.level == LadderLevel.RED for t in replay.ticks[: (peak + 1) * 4])

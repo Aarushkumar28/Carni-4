@@ -12,11 +12,11 @@ from guardian_risk.collision import DatedPnL, empirical_collision
 from guardian_risk.context import RiskCache
 from guardian_risk.models import CollisionReport, MarketState, Position, PreviewResult, ShockReplay
 from guardian_risk.preview import preview_candidate
-from guardian_risk.scenarios import ScenarioHistory
+from guardian_risk.scenarios import ScenarioHistory, build_scenarios
 from guardian_risk.snapshot import RiskSnapshot, snapshot
 from guardian_sim.clock import ReplayClock
 from guardian_sim.market import PRESETS, generate_market_path, market_state
-from guardian_sim.strategies import StrategySimulation
+from guardian_sim.strategies import StrategySimulation, mark
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,9 @@ class Replay:
             start_date=self.path.dates[0] - timedelta(days=60),
         )
         self._warm = generate_market_path(warm_preset, seed + 1000)
+        self._mtm: dict[str, list[float]] = {s: [] for s in self._daily}
+        self._active: dict[str, list[bool]] = {s: [] for s in self._daily}
+        self._last_level_change = 0
         self.budget: float | None = None
         self.simulated = True
 
@@ -61,7 +64,29 @@ class Replay:
         index = len(self.ticks)
         day, quarter = divmod(index, 4)
         market = market_state(self.path, day, (quarter + 1) / 4)
-        self.account.step(market, day, self.path.dates[day], self.path.returns["BTC"][:day])
+        held = {
+            s: [
+                p.model_copy(deep=True)
+                for p in self.account.positions
+                if (p.strategy_id or "MANUAL") == s
+            ]
+            for s in self._daily
+        }
+        for strategy, positions_before in held.items():
+            previous_market = self.ticks[-1].market if self.ticks else market
+            self._mtm[strategy].append(
+                sum(
+                    p.size
+                    * p.instrument.multiplier
+                    * (mark(p.instrument, market) - mark(p.instrument, previous_market))
+                    for p in positions_before
+                )
+            )
+        past = np.concatenate((self._warm.returns["BTC"], self.path.returns["BTC"][:day]))
+        self.account.step(market, day, self.path.dates[day], past)
+        for strategy in self._daily:
+            now = any((p.strategy_id or "MANUAL") == strategy for p in self.account.positions)
+            self._active[strategy].append(bool(held[strategy]) and now)
         # Copy positions: subsequent fills cannot mutate captured books.
         positions = [p.model_copy(deep=True) for p in self.account.positions]
         book = tuple(p for p in positions if p.strategy_id in ("A", "B", None))
@@ -69,13 +94,14 @@ class Replay:
         shocks = np.vstack((self._warm.shocks, self.path.shocks[:day]))
         regimes = self._warm.regimes + self.path.regimes[:day]
         previous = self.ticks[-1].snapshot.ladder.level if self.ticks else None
+        scenarios = build_scenarios(ScenarioHistory(shocks), self.k, self.seed, 2.0, regimes)
         if self.budget is None:
             initial = snapshot(
                 book,
                 market,
                 self.seed,
                 k=self.k,
-                history=ScenarioHistory(shocks),
+                scenarios=scenarios,
                 history_regimes=regimes,
                 cache=self.cache,
             )
@@ -86,14 +112,18 @@ class Replay:
             self.seed,
             total_budget=self.budget,
             previous_ladder=previous,
+            min_dwell_ticks=4,
+            ticks_in_level=index - self._last_level_change,
             k=self.k,
-            history=ScenarioHistory(shocks),
+            scenarios=scenarios,
             history_regimes=regimes,
             cache=self.cache,
         )
         tick = ReplayTick(
             index, market, book, candidates, result, (perf_counter() - started) * 1000
         )
+        if result.ladder.level != previous:
+            self._last_level_change = index
         self.ticks.append(tick)
         if quarter == 3:
             equity = self.account.equity(market)
@@ -123,8 +153,30 @@ class Replay:
         return DatedPnL(self.path.dates[:count], self._daily, self.path.regimes[:count])
 
     @property
+    def intraday(self) -> DatedPnL:
+        """Six-hour MTM changes on starting holdings, excluding fees and flat endpoints."""
+        return DatedPnL(
+            tuple(t.market.ts for t in self.ticks[1:]),
+            {s: values[1:] for s, values in self._mtm.items()},
+            tuple(self.path.regimes[t.index // 4] for t in self.ticks[1:]),
+            active={s: values[1:] for s, values in self._active.items()},
+        )
+
+    @property
     def collision(self) -> CollisionReport:
-        return empirical_collision(self.daily)
+        return empirical_collision(self.intraday, seed=self.seed)
+
+    @property
+    def peak_exposure_tick(self) -> ReplayTick:
+        """Largest base gross underlying notional in the entire pre-spike prefix."""
+        self.at(self.path.spike_index * 4 - 1)
+        return max(
+            self.ticks[: self.path.spike_index * 4],
+            key=lambda tick: sum(
+                abs(p.size) * p.instrument.multiplier * tick.market.spot[p.instrument.underlying]
+                for p in tick.book
+            ),
+        )
 
     @property
     def spike_tick(self) -> ReplayTick:
@@ -137,7 +189,7 @@ class Replay:
         daily fill/position stream, including fees, not a fitted hedge proxy.
         """
         self.finish()
-        tick = self.spike_tick
+        tick = self.peak_exposure_tick
         base_loss = -np.sum([self._daily[s] for s in ("A", "B", "MANUAL")], axis=0)
         worst = np.argsort(-base_loss, kind="stable")[:3]
         results = []
