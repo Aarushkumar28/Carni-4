@@ -383,3 +383,61 @@ now rejected with `ValueError`, with tests.
 - P2 is implemented but acceptance is not fully met. Do not label it complete
   or advance to P3 without the user's checkpoint decision. Full measurements
   and remaining issues are in docs/STATUS.md.
+
+## P1.1 additive measurement review (2026-12-10)
+
+This section supersedes the P2 bootstrap-only measurement checkpoint above.
+
+- P1 maths and defaults are unchanged. The exact checkpoint uses
+  `demo_scenarios(k=3000, seed=11)` from the test fixture, not snapshot's default
+  synthetic history: ES95 12538.743697680819, D delta -0.15312055358486534,
+  C delta +0.465252061363011. An exact regression protects these values/ranks.
+- Replay now calls the existing `build_scenarios`: K bootstrap draws + K
+  stress-weighted draws + the existing 7-row deterministic grid. K=3000 means
+  6007 total scenarios, not 3000. No shock size, horizon, stress fraction,
+  market/strategy parameter or ES formula was changed. The budget formula is
+  still twice initial ES; its value changes with corrected scenario coverage.
+- Coverage validity is additive: stress share >=5% OR the entire labelled
+  deterministic grid is present with matching shocks. Counts and grid evidence
+  are deterministic. Invalid coverage flags reports and ladder explanations
+  with "insufficient stress coverage"; it never overwrites ES or forces a level.
+- ES remains floored at zero. A live book may legitimately have empirical ES
+  zero. Continuous exposure and adequate scenario coverage are tested separately.
+- D's initial signal uses the already generated causal warm-up returns, so it
+  has exposure on the first tick; its lagged three-day sign rule and notional
+  are unchanged. Option rolls were already atomic between captured ticks.
+- Correlations use 6-hour MTM changes on the positions held at interval start:
+  sum(size * multiplier * (new mark - old mark)). Fees, slippage and realised
+  cash transfers do not enter this statistic. Net daily accounting remains
+  available for shock_replay. First inception tick is excluded.
+- Pair masks require both strategies to be non-flat at both interval endpoints.
+  B statistics therefore use only active overlap intervals; Monday exit and
+  Friday entry intervals are excluded, not zero-filled.
+- Bootstrap design was fixed before reading revised A/B results: 1000 seeded
+  moving-block replicates, block length four observations (24 hours), with
+  blocks drawn on the original clock before overlap/regime filtering. The same
+  paired draws produce calm/stress rho intervals and their jump interval;
+  percentile 2.5/97.5 endpoints are used. Missing/constant replicates are omitted.
+- Low confidence is conservative: ANY of calm, normal or stress has n<30, or
+  either correlation interval is unavailable. Diagnostic tables include these
+  pairs with labels; `collision_headlines` excludes them. No rule was revisited
+  after observing A/B. Six-hour interpolation is smooth, so n is not an effective
+  independent sample count and the block intervals remain exploratory.
+- Optional ladder dwell defaults to zero, preserving P1. Replay passes four
+  ticks and the prior level plus its age. Upgrades remain immediate; downgrades
+  wait 24 hours since the last change and still use existing hysteresis bands.
+- Peak exposure is defined before measurement as maximum gross underlying
+  notional of A+B+MANUAL across the entire pre-spike prefix. Previews share that
+  non-flat tick's risk context; dollar and percentage changes are both reported.
+- long_run was fixed before its pair statistics were measured: 150 days, three
+  50-day cycles, seeds seed/seed+1/seed+2, using unchanged calm_to_spike model
+  parameters and each cycle's day-21 shock. Volatility state resets between
+  cycles, prices are stitched continuously, and boundary IV changes are retained.
+  These are designed simulated regime episodes, not historical evidence.
+- Regime inspection found the generator uses the FIXED initial average vol as
+  baseline, not a rolling baseline. Thresholds were left unchanged as requested.
+  Demo labels remain stress on 48/49 days from the spike onward; do not claim
+  rolling adaptation or post-spike recovery. long_run has explicit cycle resets.
+- Prior bootstrap-only seed42 golden is retained as golden_seed42_bootstrap.json
+  for before/after diagnosis; the current golden freezes the corrected mixed
+  replay. p1.1 denotes additive risk compatibility, not P3 authorization.
