@@ -151,3 +151,12 @@ required one-line reasons.
 - **TanStack Query** — API cache, loading and error states.
 - **Recharts** — ES gauge, collision heatmap and budget charts.
 - **eslint + React hooks/refresh plugins** — web lint gate.
+
+## P1 implementation assumptions
+
+- **Black-Scholes units:** `tau` is in years. `bs_greeks` returns vega per
+  1.0 change in volatility and theta per year; the ledger converts these to
+  dollar vega per vol point and dollar theta per day.
+- **Expiry and bad inputs:** at `tau = 0` prices are intrinsic and
+  gamma/vega/theta are zero. Negative spot, strike, tau or sigma, unknown option
+  kinds and NaN inputs raise `ValueError`.
