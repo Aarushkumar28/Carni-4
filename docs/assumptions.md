@@ -347,3 +347,39 @@ now rejected with `ValueError`, with tests.
 - Budget is fixed at twice the first tick ES, determined before replay;
   hysteresis is delegated unchanged to packages/risk. No desired transitions
   or correlations are imposed.
+
+## P2 replay accounting and checkpoint (2026-12-10)
+
+- The 60-day warm-up uses the selected preset without its scheduled spike,
+  seed + 1000, and calendar dates immediately before replay. Its shocks and
+  completed replay days alone feed snapshot; intraday ticks do not see the
+  current day's completed shock. This is explicitly simulated prior history.
+- Four equally spaced ticks span each UTC calendar day; a close is midnight
+  at the next day's boundary, labelled by the day whose P&L it closes.
+  Arbitrary fractions are represented to datetime microsecond precision.
+- Strategy fills execute at the first tick. Cash changes by signed fill value
+  plus fees; equity adds current Black-Scholes option values or perp spot.
+  Daily differences include realised/unrealised P&L, fees and slippage; B's
+  flat weekdays remain observations rather than being dropped.
+- The base book is A + B + unattributed MANUAL long BTC. C and D are independently
+  simulated candidate streams, excluded from base risk until preview.
+- Preview uses the spike-day close, with the exact snapshot context. Shock
+  replay is retrospective: three worst base-book net P&L days and each
+  candidate's same-day net P&L added. It is not a historical-market claim.
+- Replay controls accept explicit elapsed tick units, never a wall clock. Seek
+  builds missing ticks causally and reuses captured ticks when going backward.
+  Per-tick elapsed_ms is observational profiling and excluded from the golden.
+- Golden seed 42, K=3000 stores all ES and ladder values, empirical correlations
+  and spike previews with rtol=1e-7, atol=1e-6. It freezes actual results, not
+  desired acceptance targets. No parameters changed after A/B was measured.
+- Observed acceptance gaps: A/B jump +0.232830 (<0.3); spike-close C marginal
+  ES 0 versus D +2079.797566; ladder has reversals across real threshold
+  crossings. No smoothing or tuning was added to hide these results.
+- Spike-close base ES is zero; packages/risk returns delta_pct=0 for a zero
+  denominator. The demo must describe dollar changes and disclose that a
+  percentage comparison is undefined there. Risk code was not changed.
+- Suggested claim: independent sellers can share substantial risk; measured
+  stress correlation depends on trading schedules and the replay path.
+- P2 is implemented but acceptance is not fully met. Do not label it complete
+  or advance to P3 without the user's checkpoint decision. Full measurements
+  and remaining issues are in docs/STATUS.md.
