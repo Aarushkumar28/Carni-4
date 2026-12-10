@@ -84,6 +84,8 @@ def snapshot(
     previous_ladder: LadderLevel | None = None,
     policy: LadderPolicy | None = None,
     cache: RiskCache | None = None,
+    min_dwell_ticks: int = 0,
+    ticks_in_level: int = 0,
 ) -> RiskSnapshot:
     """Compute the full risk snapshot for ``book`` under ``market``.
 
@@ -134,6 +136,8 @@ def snapshot(
         policy=policy,
         confidence=confidence,
         pnl=pnl,
+        min_dwell_ticks=min_dwell_ticks,
+        ticks_in_level=ticks_in_level,
     )
     exposures = exposure_vectors(positions, market, allocations=allocations)
     collisions = collision_report(pnl, scenario_set.regimes, exposures=exposures)

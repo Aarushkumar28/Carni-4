@@ -42,7 +42,7 @@ class LadderPolicy:
             raise ValueError("red_exit must lie between 0 and red_enter")
 
 
-def ladder_level(
+def _raw_ladder_level(
     utilization: float,
     previous: LadderLevel | None = None,
     policy: LadderPolicy | None = None,
@@ -58,6 +58,28 @@ def ladder_level(
     if utilization >= bands.amber_enter:
         return LadderLevel.AMBER
     return LadderLevel.GREEN
+
+
+def ladder_level(
+    utilization: float,
+    previous: LadderLevel | None = None,
+    policy: LadderPolicy | None = None,
+    *,
+    min_dwell_ticks: int = 0,
+    ticks_in_level: int = 0,
+) -> LadderLevel:
+    """Original bands; downgrade only when age >= min_dwell_ticks; upgrades immediate."""
+    if min_dwell_ticks < 0 or ticks_in_level < 0:
+        raise ValueError("dwell and level age must be non-negative")
+    proposed = _raw_ladder_level(utilization, previous, policy)
+    order = {LadderLevel.GREEN: 0, LadderLevel.AMBER: 1, LadderLevel.RED: 2}
+    if (
+        previous is not None
+        and order[proposed] < order[previous]
+        and ticks_in_level < min_dwell_ticks
+    ):
+        return previous
+    return proposed
 
 
 @dataclass(frozen=True)
@@ -359,6 +381,8 @@ def _ladder_decision(
     confidence: float = 0.95,
     uniform: bool = False,
     pnl: PnLMatrix | None = None,
+    min_dwell_ticks: int = 0,
+    ticks_in_level: int = 0,
 ) -> LadderDecision:
     """Assess utilisation and, if not GREEN, solve a suggested scale-down.
 
@@ -373,7 +397,13 @@ def _ladder_decision(
     matrix = pnl if pnl is not None else build_pnl_matrix(book, market, scenarios)
     budgets = build_budgets(matrix, allocations, total_budget, confidence)
     utilization = budgets.utilization
-    level = ladder_level(utilization, previous, policy)
+    level = ladder_level(
+        utilization,
+        previous,
+        policy,
+        min_dwell_ticks=min_dwell_ticks,
+        ticks_in_level=ticks_in_level,
+    )
     es_before = budgets.total_used
 
     if level is LadderLevel.GREEN:
@@ -453,6 +483,8 @@ def ladder_decision(
     confidence: float = 0.95,
     uniform: bool = False,
     pnl: PnLMatrix | None = None,
+    min_dwell_ticks: int = 0,
+    ticks_in_level: int = 0,
 ) -> LadderDecision:
     """Original decision plus additive coverage metadata; ES and actions unchanged."""
     from guardian_risk.coverage import scenario_coverage
@@ -468,6 +500,8 @@ def ladder_decision(
         confidence,
         uniform,
         pnl,
+        min_dwell_ticks,
+        ticks_in_level,
     )
     coverage = scenario_coverage(scenarios)
     return replace(

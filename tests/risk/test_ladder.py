@@ -336,3 +336,41 @@ def test_manual_zero_allocation_reports_no_budget_without_infinity_text() -> Non
     assert "inf" not in decision.manual_reason.lower()
     assert "no allocated budget" in decision.manual_reason
     assert MANUAL_STRATEGY_ID not in decision.targets
+
+
+def test_optional_dwell_blocks_fast_downgrades_without_changing_defaults() -> None:
+    from guardian_risk.ladder import ladder_level
+    from guardian_risk.models import LadderLevel
+
+    assert ladder_level(0.5, LadderLevel.AMBER) == LadderLevel.GREEN
+    for age in range(4):
+        assert (
+            ladder_level(0.5, LadderLevel.AMBER, min_dwell_ticks=4, ticks_in_level=age)
+            == LadderLevel.AMBER
+        )
+    assert (
+        ladder_level(0.5, LadderLevel.AMBER, min_dwell_ticks=4, ticks_in_level=4)
+        == LadderLevel.GREEN
+    )
+    assert (
+        ladder_level(1.1, LadderLevel.GREEN, min_dwell_ticks=4, ticks_in_level=0) == LadderLevel.RED
+    )
+
+
+def test_snapshot_forwards_dwell_state() -> None:
+    from fixtures import demo_book, market
+
+    from guardian_risk import snapshot
+    from guardian_risk.models import LadderLevel
+
+    result = snapshot(
+        demo_book(),
+        market(),
+        11,
+        k=100,
+        total_budget=1_000_000,
+        previous_ladder=LadderLevel.AMBER,
+        min_dwell_ticks=4,
+        ticks_in_level=1,
+    )
+    assert result.ladder.level == LadderLevel.AMBER
