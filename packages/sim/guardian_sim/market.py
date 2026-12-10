@@ -14,7 +14,7 @@ produces. Nothing here reads the wall clock or a network.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
 
@@ -151,6 +151,14 @@ PRESETS: dict[str, MarketPreset] = {
 }
 
 
+PRESETS["long_run"] = replace(
+    PRESETS["calm_to_spike"],
+    name="long_run",
+    days=150,
+    description="Three 50-day simulated volatility episodes with continuous prices.",
+)
+
+
 def list_presets() -> tuple[str, ...]:
     """Preset names in a stable order for the Compare screen."""
     return tuple(PRESETS)
@@ -212,6 +220,9 @@ def generate_market_path(
             raise ValueError(f"unknown preset {preset!r}") from error
     else:
         chosen = preset
+
+    if chosen.name == "long_run" and chosen.spike_day is not None:
+        return _long_run(chosen, seed)
 
     rng = np.random.default_rng(seed)
     dates = _trading_days(chosen.start_date, chosen.days)
@@ -332,6 +343,53 @@ def generate_market_path(
         regimes=tuple(regimes),
         spike_index=resolved_spike,
         rate=DEFAULT_RATE,
+    )
+
+
+def _long_run(preset: MarketPreset, seed: int) -> MarketPath:
+    """Three fixed 50-day cycles; unchanged model parameters, seeds seed+i.
+
+    Vol state resets at cycle boundaries; spot remains continuous. This is a
+    designed statistics preset, not a fit or a reconstruction of market history.
+    """
+    episodes = [
+        generate_market_path(
+            replace(
+                preset,
+                name="long_run_episode",
+                days=50,
+                start_date=preset.start_date + timedelta(days=50 * i),
+            ),
+            seed + i,
+        )
+        for i in range(3)
+    ]
+    returns = {u: np.concatenate([p.returns[u] for p in episodes]) for u in ("BTC", "ETH")}
+    spot = {
+        u: initial * np.exp(np.cumsum(returns[u]))
+        for u, initial in (("BTC", 100_000.0), ("ETH", 4_000.0))
+    }
+    iv = {u: np.concatenate([p.atm_iv[u] for p in episodes]) for u in spot}
+    vol = {u: np.concatenate([p.annual_vol[u] for p in episodes]) for u in spot}
+    shocks = np.column_stack(
+        [
+            returns["BTC"],
+            returns["ETH"],
+            np.diff(iv["BTC"], prepend=iv["BTC"][0]),
+            np.diff(iv["ETH"], prepend=iv["ETH"][0]),
+        ]
+    )
+    return MarketPath(
+        preset,
+        seed,
+        tuple(d for p in episodes for d in p.dates),
+        spot,
+        iv,
+        vol,
+        returns,
+        shocks,
+        tuple(r for p in episodes for r in p.regimes),
+        episodes[0].spike_index,
     )
 
 

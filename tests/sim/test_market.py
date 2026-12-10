@@ -21,7 +21,7 @@ def corr(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def test_presets_exist_and_are_deterministic() -> None:
-    assert set(PRESETS) == {"calm_to_spike", "volmageddon_2018", "covid_march_2020"}
+    assert set(PRESETS) == {"calm_to_spike", "volmageddon_2018", "covid_march_2020", "long_run"}
     first = generate_market_path("calm_to_spike", 42)
     second = generate_market_path("calm_to_spike", 42)
     assert first.dates == second.dates
@@ -126,3 +126,13 @@ def test_intraday_timestamps_and_market_signatures_are_unique() -> None:
     ticks = [market_state(path, i, f) for i in range(3) for f in (0.01, 0.1, 0.25, 0.5, 0.75, 1.0)]
     assert all(a.ts < b.ts for a, b in itertools.pairwise(ticks))
     assert len({market_signature(tick) for tick in ticks}) == len(ticks)
+
+
+def test_long_run_has_three_separate_stress_episodes() -> None:
+    path = generate_market_path("long_run", 42)
+    assert len(path) == 150
+    episodes = sum(
+        regime == RegimeState.STRESS and (i == 0 or path.regimes[i - 1] != RegimeState.STRESS)
+        for i, regime in enumerate(path.regimes)
+    )
+    assert episodes >= 3
