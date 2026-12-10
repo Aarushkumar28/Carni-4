@@ -25,7 +25,7 @@ from guardian_risk.models import MarketState
 from guardian_risk.regime import RegimeState
 
 FloatArray = NDArray[np.float64]
-TRADING_DAYS: Final = 252
+TRADING_DAYS: Final = 365
 DEFAULT_RATE: Final = 0.04
 INTRADAY_HOURS: Final = (10, 12, 14, 16)
 
@@ -111,7 +111,7 @@ PRESETS: dict[str, MarketPreset] = {
         start_date=date(2026, 1, 5),
         btc_vol=0.38,
         eth_vol=0.52,
-        spike_day=15,
+        spike_day=21,
         spike_vol_multiple=3.0,
         spike_return_btc=-0.070,
         spike_return_eth=-0.090,
@@ -159,8 +159,7 @@ def _trading_days(start: date, count: int) -> tuple[date, ...]:
     days: list[date] = []
     current = start
     while len(days) < count:
-        if current.weekday() < 5:
-            days.append(current)
+        days.append(current)
         current += timedelta(days=1)
     return tuple(days)
 

@@ -37,7 +37,8 @@ def test_all_presets_have_positive_prices_and_iv() -> None:
     for name in PRESETS:
         path = generate_market_path(name, 7)
         assert len(path.dates) == path.preset.days
-        assert all(day.weekday() < 5 for day in path.dates)
+        assert any(day.weekday() >= 5 for day in path.dates)
+        assert all((b - a).days == 1 for a, b in zip(path.dates, path.dates[1:], strict=False))
         assert np.all(path.spot["BTC"] > 0)
         assert np.all(path.spot["ETH"] > 0)
         assert np.all(path.atm_iv["BTC"] > 0)
@@ -48,7 +49,7 @@ def test_all_presets_have_positive_prices_and_iv() -> None:
 
 def test_calm_to_spike_volatility_jumps_about_three_weeks_in() -> None:
     path = generate_market_path("calm_to_spike", 42)
-    assert path.spike_index == 15
+    assert path.spike_index == 21
     assert path.dates[path.spike_index] == datetime(2026, 1, 26).date()
     calm = mean(path.annual_vol["BTC"][: path.spike_index])
     after = mean(path.annual_vol["BTC"][path.spike_index + 3 :])

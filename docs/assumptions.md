@@ -318,3 +318,32 @@ A stale `base` from a different market or scenario set was an additional
 medium finding during the review: it silently returned the old book's ES. It is
 now rejected with `ValueError`, with tests.
 
+
+## P2 parameters (fixed before strategy correlation measurement)
+
+- Calendar: daily crypto observations use 365 days/year, including weekends; the
+  calm-to-spike cue is day 21 to preserve three elapsed weeks.
+- Initial BTC/ETH spot 100,000/4,000 USD: illustrative simulated price levels.
+- Base annual BTC/ETH volatility 38%/52%: representative moderate crypto volatility.
+- Annual drift 5%/3%: small drift relative to volatility.
+- Return-shock correlation blends 0.55 to 0.90 with the vol state: moderate calm
+  coupling and stronger stress coupling; strategy correlations remain measured.
+- Daily log-variance innovation 0.12, increased by stress, and mean reversion
+  0.035: persistent stochastic volatility. Existing preset shock sizes and
+  jump probabilities are retained without fitting strategy outcomes.
+- Spike multiplies vol by three and adds -7%/-9% log returns: a simulated
+  severe crypto selloff. Compare presets are hypothetical analogues, not history.
+- IV = 1.08 times own volatility plus downside-return and own-price drawdown
+  skew: a modest volatility premium and downside demand.
+- Strategy sizes: A 0.5 BTC per leg, B 12 ETH per leg, C 0.4 BTC per leg,
+  D 50,000 USD trend notional, MANUAL 0.1 BTC long: small retail algo portfolios.
+- A rolls daily with 7-day expiry at +/-5%; B opens Friday through Monday
+  with 5-day expiry at +/-7%; C rolls every 3 days with 10-day expiry at +/-3%.
+  Different tenors and strikes represent independent premium-selling rules.
+- D uses the sign of the trailing 3-day BTC return, lagged to the next tick:
+  a minimal causal perp trend rule, with no proxy instrument.
+- Fees 5 bps of notional and slippage 2 bps of quoted price per fill:
+  illustrative simulated execution costs, not verified exchange tariffs.
+- Budget is fixed at twice the first tick ES, determined before replay;
+  hysteresis is delegated unchanged to packages/risk. No desired transitions
+  or correlations are imposed.
