@@ -93,7 +93,7 @@ class Instrument(GuardianModel):
 class Fill(GuardianModel):
     id: str = Field(min_length=1)
     ts: datetime
-    strategy_id: str = Field(min_length=1)
+    strategy_id: str | None = None
     instrument: Instrument
     side: Side
     size: float = Field(gt=0)
@@ -103,7 +103,7 @@ class Fill(GuardianModel):
 
 
 class Position(GuardianModel):
-    strategy_id: str = Field(min_length=1)
+    strategy_id: str | None = None
     instrument: Instrument
     size: float
     avg_price: float = Field(ge=0)

@@ -160,3 +160,11 @@ required one-line reasons.
 - **Expiry and bad inputs:** at `tau = 0` prices are intrinsic and
   gamma/vega/theta are zero. Negative spot, strike, tau or sigma, unknown option
   kinds and NaN inputs raise `ValueError`.
+- **Ledger units:** dollar delta = delta * spot * multiplier * size; dollar
+  gamma is per 1% spot move; dollar vega is per volatility point; theta is per
+  day. Exposure vectors are divided by strategy allocation, and a non-positive
+  allocation yields a zero vector rather than a division error.
+- **MANUAL derivation:** replay mode has no account feed, so MANUAL is empty
+  unless positions are explicitly labelled. In testnet/live, MANUAL =
+  account net per symbol minus the sum of attributed strategy nets, excluding
+  any existing MANUAL positions from the attributed total.
