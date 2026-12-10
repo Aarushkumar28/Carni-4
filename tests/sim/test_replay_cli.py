@@ -15,6 +15,7 @@ def test_cli_exports_simulated_ticks_and_checkpoint(tmp_path: Path) -> None:
     )
     report = json.loads(target.read_text())
     assert report["simulated"] is True
+    assert report["n_scenarios"] == 127
     assert len(report["ticks"]) == 280
     assert all(t["simulated"] for t in report["ticks"])
     assert len(report["collision"]["pairs"]) == 10

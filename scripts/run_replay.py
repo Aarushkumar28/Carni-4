@@ -91,6 +91,7 @@ def checkpoint(replay: Replay) -> dict[str, Any]:
         "preset": replay.path.preset.name,
         "seed": replay.seed,
         "k": replay.k,
+        "n_scenarios": replay.ticks[0].snapshot.n_scenarios,
         "budget": replay.budget,
         "ticks": ticks,
         "transitions": transitions,
@@ -145,7 +146,10 @@ def main() -> None:
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     replay = Replay(args.preset, args.seed, args.k)
-    print(f"SIMULATED {args.preset} seed={args.seed} K={args.k}")
+    print(
+        f"SIMULATED {args.preset} seed={args.seed} K_per_source={args.k} "
+        f"total_scenarios={replay.at(0).snapshot.n_scenarios}"
+    )
     for index in range(replay.clock.length):
         tick = replay.at(index)
         print(
