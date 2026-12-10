@@ -143,21 +143,36 @@ def resolve_scale(
     budget: float,
     selection: TargetSelection,
     confidence: float = 0.95,
+    pnl: PnLMatrix | None = None,
 ) -> tuple[ScaleSolution, TargetSelection]:
     """Solve for the selection, escalating to all contributors if infeasible."""
     book = list(positions)
+    matrix = pnl if pnl is not None else build_pnl_matrix(book, market, scenarios)
     solution = solve_scale(
-        book, market, scenarios, budget, targets=selection.targets, confidence=confidence
+        book,
+        market,
+        scenarios,
+        budget,
+        targets=selection.targets,
+        confidence=confidence,
+        pnl=matrix,
     )
     if solution.feasible or selection.rule in (UNIFORM, ALL_CONTRIBUTORS):
         return solution, selection
-    pnl = build_pnl_matrix(book, market, scenarios)
-    escalated = TargetSelection(targets=target_strategies(pnl, confidence), rule=ALL_CONTRIBUTORS)
+    escalated = TargetSelection(
+        targets=target_strategies(matrix, confidence), rule=ALL_CONTRIBUTORS
+    )
     if not escalated.targets:
         return solution, escalated
     return (
         solve_scale(
-            book, market, scenarios, budget, targets=escalated.targets, confidence=confidence
+            book,
+            market,
+            scenarios,
+            budget,
+            targets=escalated.targets,
+            confidence=confidence,
+            pnl=matrix,
         ),
         escalated,
     )
@@ -187,16 +202,23 @@ def apply_target_scale(
     ]
 
 
-def _es_at(
-    positions: list[Position],
-    market: MarketState,
-    scenarios: ScenarioSet,
+def _scaled_es(
+    pnl: PnLMatrix,
+    target_ids: Sequence[str],
     scale: float,
-    targets: Sequence[str],
     confidence: float,
 ) -> float:
-    scaled = apply_target_scale(positions, scale, targets)
-    return var_es(build_pnl_matrix(scaled, market, scenarios).losses(), confidence).es
+    """ES after scaling target columns of an existing P&L matrix.
+
+    P&L is homogeneous in position size, so scaling a strategy's size by
+    ``scale`` scales its scenario P&L column exactly.
+    """
+    if scale == 1.0:
+        return var_es(pnl.losses(), confidence).es
+    values = pnl.values.copy()
+    for strategy_id in target_ids:
+        values[:, pnl.strategy_ids.index(strategy_id)] *= scale
+    return var_es(-values.sum(axis=1), confidence).es
 
 
 def solve_scale(
@@ -206,6 +228,7 @@ def solve_scale(
     budget: float,
     targets: Sequence[str] | None = None,
     confidence: float = 0.95,
+    pnl: PnLMatrix | None = None,
 ) -> ScaleSolution:
     """Bisect for the largest common scale of ``targets`` with ES <= budget.
 
@@ -218,16 +241,16 @@ def solve_scale(
     if not 0.0 < confidence < 1.0:
         raise ValueError("confidence must lie strictly between 0 and 1")
     book = list(positions)
-    pnl = build_pnl_matrix(book, market, scenarios)
+    matrix = pnl if pnl is not None else build_pnl_matrix(book, market, scenarios)
     if targets is None:
-        targets = target_strategies(pnl, confidence)
+        targets = target_strategies(matrix, confidence)
     target_ids = tuple(targets)
     if MANUAL_STRATEGY_ID in target_ids:
         raise ValueError("MANUAL must not be a scaling target")
-    if any(strategy_id not in pnl.strategy_ids for strategy_id in target_ids):
+    if any(strategy_id not in matrix.strategy_ids for strategy_id in target_ids):
         raise ValueError("targets must be known strategies")
 
-    es_before = var_es(pnl.losses(), confidence).es
+    es_before = var_es(matrix.losses(), confidence).es
     if es_before <= budget:
         return ScaleSolution(
             scale=1.0,
@@ -245,7 +268,7 @@ def solve_scale(
             feasible=False,
         )
 
-    zero_es = _es_at(book, market, scenarios, 0.0, target_ids, confidence)
+    zero_es = _scaled_es(matrix, target_ids, 0.0, confidence)
     if zero_es > budget:
         return ScaleSolution(
             scale=0.0,
@@ -260,13 +283,13 @@ def solve_scale(
     for _ in range(MAX_ITERATIONS):
         iterations += 1
         mid = 0.5 * (low + high)
-        mid_es = _es_at(book, market, scenarios, mid, target_ids, confidence)
+        mid_es = _scaled_es(matrix, target_ids, mid, confidence)
         if mid_es <= budget:
             low = mid
         else:
             high = mid
 
-    es_after = _es_at(book, market, scenarios, low, target_ids, confidence)
+    es_after = _scaled_es(matrix, target_ids, low, confidence)
     if es_after > budget + 1e-6:
         low = 0.0
         es_after = zero_es
@@ -342,7 +365,9 @@ def ladder_decision(
         )
 
     selection = select_targets(budgets, pnl, confidence, uniform)
-    solution, selected = resolve_scale(book, market, scenarios, total_budget, selection, confidence)
+    solution, selected = resolve_scale(
+        book, market, scenarios, total_budget, selection, confidence, pnl=pnl
+    )
     reason = (
         f"ES95 uses {utilization:.0%} of budget; rule {selected.rule}; suggest scaling "
         f"{', '.join(selected.targets) if selected.targets else 'no strategy'} "
