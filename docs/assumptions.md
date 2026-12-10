@@ -168,3 +168,8 @@ required one-line reasons.
   unless positions are explicitly labelled. In testnet/live, MANUAL =
   account net per symbol minus the sum of attributed strategy nets, excluding
   any existing MANUAL positions from the attributed total.
+- **Regime thresholds:** the rule-based detector enters stress at realised vol
+  0.70 or |IV change| 0.030, holds stress until both fall below 0.60 / 0.020,
+  enters calm at 0.35 / 0.015, and holds calm until 0.45 / 0.025. The GMM, if
+  built, must implement the same `RegimeDetector` protocol; `iv_level` is
+  carried now for that upgrade.
