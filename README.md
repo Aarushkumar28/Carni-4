@@ -48,6 +48,7 @@ uv run python scripts/check_delta.py --out /tmp/guardian-delta-check.json
 
 ## Documentation
 
+- [Guardian website guide for teammates](docs/TEAM_GUIDE.md) — start here if you are new to trading or presenting the demo
 - `docs/assumptions.md` — decisions and open questions
 - `docs/architecture.md` — architecture and data flow (Phase 7)
 - `docs/demo-script.md` — three-minute demo (Phase 7)

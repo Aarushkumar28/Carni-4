@@ -14,13 +14,13 @@ Trade records manual fills against the same paper account and marks as Marketpla
 
 In an isolated demonstration using observed Delta candles through June 14, 2026 at 12:00 UTC, AlphaTrend BTC held 38 contracts. Adding a manual 25-contract simulated fill raised portfolio ES95 from **$179.33 to $297.32** on the same mark. The committed check matched preflight, the ledger showed two fills, and the $49,999.43 marked account reconciled within $0.000000001.
 
-`UV_CACHE_DIR=/tmp/guardian-uv-cache make check` passed with **305 Python tests** in **115.73 s**, **79 frontend tests** in **3.89 s**, ruff, mypy, TypeScript, lint and the production/offline build. Both opt-in frozen cases, skipped in the ordinary run, passed separately via `GUARDIAN_FROZEN_ARTIFACT_DIR=/tmp .venv/bin/pytest -q tests/api/test_frozen_acceptance.py` (880 ticks). The starter TestClient deprecation warning and Vite main bundle-size warning remain. The hosted runtime's same-origin HTTP, application startup and WebSocket were checked by the integration suite.
+Final `UV_CACHE_DIR=/tmp/guardian-uv-cache make check` passed with **305 Python tests** in **115.26 s**, **81 frontend tests** in **5.34 s**, ruff, mypy, TypeScript, lint and the production/offline build. Both opt-in frozen cases, skipped in the ordinary run, passed separately via `GUARDIAN_FROZEN_ARTIFACT_DIR=/tmp .venv/bin/pytest -q tests/api/test_frozen_acceptance.py` (880 ticks). The starter TestClient deprecation warning and Vite main bundle-size warning remain. The hosted runtime's same-origin HTTP, application startup and WebSocket were checked by the integration suite.
 
 The optional Render image serves the same browser and API from one process. A Free demo uses a fresh disposable paper account. [Hosted configuration](../README.md#disposable-render-demo)
 
 The website uses an editorial light palette, on-device serif headings, and separate paper and replay navigation groups. Charts follow the new palette. Chrome verified the marked portfolio, a new manual simulated fill in Trade, Guardian’s updated ES95 on the same candle, and the independent replay line chart with daily markers. The frontend suite also validates the new contrast tokens and sub-cent fee display.
 
-Render’s web dashboard and API timed out from this environment. The Free Blueprint is available on `codex/phase5-render-demo`. The published branch carries source and deployment configuration only, with a disposable account for hosting.
+Deployment is paused. The Free Blueprint remains on `codex/phase5-render-demo` for future use. The [beginner’s team guide](TEAM_GUIDE.md) explains the screens and demo flow.
 
 ## Archived Phase 4 checkpoint
 
