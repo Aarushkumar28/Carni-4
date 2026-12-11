@@ -8,10 +8,11 @@ from time import perf_counter
 
 import numpy as np
 
-from guardian_risk.collision import DatedPnL, empirical_collision
+from guardian_risk.collision import DatedPnL, collision_report, empirical_collision
 from guardian_risk.context import RiskCache
+from guardian_risk.ledger import exposure_vectors
 from guardian_risk.models import CollisionReport, MarketState, Position, PreviewResult, ShockReplay
-from guardian_risk.preview import preview_candidate
+from guardian_risk.preview import rank_candidates
 from guardian_risk.scenarios import ScenarioHistory, build_scenarios
 from guardian_risk.snapshot import RiskSnapshot, snapshot
 from guardian_sim.clock import ReplayClock
@@ -43,7 +44,7 @@ class Replay:
         self.account = StrategySimulation()
         self.cache = RiskCache()
         self.ticks: list[ReplayTick] = []
-        self._daily: dict[str, list[float]] = {s: [] for s in ("A", "B", "C", "D", "MANUAL")}
+        self._daily: dict[str, list[float]] = {s: [] for s in ("A", "B", "C", "D", "E", "MANUAL")}
         self._previous_equity = dict.fromkeys(self._daily, 0.0)
         # Separate seeded prehistory, ending before the replay begins. No future tape.
         warm_preset = replace(
@@ -91,7 +92,7 @@ class Replay:
         # Copy positions: subsequent fills cannot mutate captured books.
         positions = [p.model_copy(deep=True) for p in self.account.positions]
         book = tuple(p for p in positions if p.strategy_id in ("A", "B", None))
-        candidates = {s: tuple(p for p in positions if p.strategy_id == s) for s in ("C", "D")}
+        candidates = {s: tuple(p for p in positions if p.strategy_id == s) for s in ("C", "D", "E")}
         shocks = np.vstack((self._warm.shocks, self.path.shocks[:day]))
         regimes = self._warm.regimes + self.path.regimes[:day]
         previous = self.ticks[-1].snapshot.ladder.level if self.ticks else None
@@ -218,8 +219,34 @@ class Replay:
         )
 
     @property
+    def empirical_days(self) -> DatedPnL:
+        """Daily MTM sums; every four active six-hour intervals required per strategy."""
+        count = len(self.ticks) // 4
+        return DatedPnL(
+            self.path.dates[:count],
+            {s: [sum(v[i * 4 : (i + 1) * 4]) for i in range(count)] for s, v in self._mtm.items()},
+            self.path.regimes[:count],
+            active={
+                s: [all(v[i * 4 : (i + 1) * 4]) for i in range(count)]
+                for s, v in self._active.items()
+            },
+        )
+
+    @property
+    def structural(self) -> CollisionReport:
+        """Structural hypothetical correlations at peak; observed-day n is N/A."""
+        tick = self.peak_exposure_tick
+        candidates = list(tick.candidates["C"] + tick.candidates["D"])
+        pnl = tick.snapshot.context.with_candidate(candidates)
+        return collision_report(
+            pnl,
+            tick.snapshot.context.scenarios.regimes,
+            exposure_vectors(list(tick.book) + candidates, tick.market),
+        )
+
+    @property
     def collision(self) -> CollisionReport:
-        return empirical_collision(self.intraday, seed=self.seed)
+        return empirical_collision(self.empirical_days, seed=self.seed, block_length=2)
 
     @property
     def peak_exposure_tick(self) -> ReplayTick:
@@ -237,25 +264,27 @@ class Replay:
     def spike_tick(self) -> ReplayTick:
         return self.at(self.path.spike_index * 4 + 3)
 
-    def previews(self) -> list[PreviewResult]:
+    def previews(self, tick: ReplayTick | None = None) -> list[PreviewResult]:
         """Add the three worst base-book dated losses to each spike-time preview.
 
         This retrospective comparison uses each candidate's actual independent
         daily fill/position stream, including fees, not a fitted hedge proxy.
         """
         self.finish()
-        tick = self.peak_exposure_tick
+        tick = tick or self.peak_exposure_tick
         base_loss = -np.sum([self._daily[s] for s in ("A", "B", "MANUAL")], axis=0)
         worst = np.argsort(-base_loss, kind="stable")[:3]
         results = []
-        for candidate in ("C", "D"):
-            preview = preview_candidate(
-                tick.book,
-                tick.candidates[candidate],
-                tick.market,
-                candidate_id=candidate,
-                base=tick.snapshot.context,
-            )
+        ranked = rank_candidates(
+            tick.book,
+            tick.candidates,
+            tick.market,
+            self.seed,
+            base=tick.snapshot.context,
+            allocation=50_000,
+        )
+        for preview in ranked:
+            candidate = preview.candidate_id
             shocks = [
                 ShockReplay(
                     day=self.path.dates[int(i)],

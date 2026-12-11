@@ -22,7 +22,7 @@ def test_replay_seeking_and_dated_shocks() -> None:
     assert selected.market.ts > first.market.ts
     replay.finish()
     assert len(replay.daily.pnl["A"]) == len(replay.path)
-    assert len(replay.collision.pairs) == 10
+    assert len(replay.collision.pairs) == 15
     assert replay.ticks[0].snapshot.ladder.level == LadderLevel.GREEN
     for preview in replay.previews():
         assert len(preview.shock_replay) == 3
@@ -70,8 +70,13 @@ def test_mixed_coverage_continuous_exposure_and_tick_mtm() -> None:
         assert tick.snapshot.report.coverage_valid
         assert tick.snapshot.n_scenarios == 127
         positions = list(tick.book) + [p for ps in tick.candidates.values() for p in ps]
-        for strategy in ("A", "C", "D"):
+        for strategy in ("A", "C", "D", "E"):
             assert any(p.strategy_id == strategy and p.size != 0 for p in positions)
+        assert all(
+            (p.instrument.expiry - tick.market.ts).total_seconds() / 86400 >= 2.25
+            for p in positions
+            if p.instrument.expiry
+        )
         day = replay.path.dates[tick.index // 4]
         if day.weekday() in (5, 6):
             assert any(p.strategy_id == "B" for p in tick.book)
@@ -100,3 +105,18 @@ def test_replay_dwell_and_previous_state() -> None:
     for a, b in itertools.pairwise(transitions):
         if b.snapshot.ladder.level == LadderLevel.GREEN:
             assert b.index - a.index >= 4
+
+
+def test_candidates_rank_at_both_points_and_day_counts() -> None:
+    replay = Replay(seed=42, k=60)
+    replay.finish()
+    for tick in (replay.peak_exposure_tick, replay.spike_tick):
+        ranked = replay.previews(tick)
+        assert {p.candidate_id for p in ranked} == {"C", "D", "E"}
+        assert [p.rank for p in ranked] == [1, 2, 3]
+        assert all(len(p.shock_replay) == 3 for p in ranked)
+    assert len(replay.empirical_days.dates) == len(replay.path)
+    for pair in replay.collision.pairs:
+        assert pair.n_calm + pair.n_normal + pair.n_stress <= len(replay.path)
+        assert pair.low_confidence == (min(pair.n_calm, pair.n_normal, pair.n_stress) < 30)
+    assert len(replay.structural.pairs) == 10
