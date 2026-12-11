@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     mode: Mode = Field(default="replay", validation_alias="GUARDIAN_MODE")
     enforcement: Enforcement = Field(default="suggest", validation_alias="ENFORCEMENT")
     db_path: Path = Field(default=Path("data/guardian.db"), validation_alias="GUARDIAN_DB_PATH")
+    market_db_path: Path = Field(
+        default=Path("data/market.db"), validation_alias="GUARDIAN_MARKET_DB_PATH"
+    )
+    historical_paper_db_path: Path | None = Field(
+        default=None, validation_alias="GUARDIAN_HISTORICAL_PAPER_DB_PATH"
+    )
+    live_paper_enabled: bool = Field(default=False, validation_alias="GUARDIAN_LIVE_PAPER_ENABLED")
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://localhost:8080"],
         validation_alias="GUARDIAN_CORS_ORIGINS",

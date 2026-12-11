@@ -1,7 +1,8 @@
-# P3 local simulated API
+# Guardian local API
 
-This API serves a single demo user and a single worker. All results, decisions and
-orders are **simulated**. Nothing connects to Delta or forwards a Gate signal.
+This API serves a single demo user and a single worker. Results, decisions and
+orders are **simulated**. Phase 1 backtests use locally imported observed market data.
+The API performs no exchange I/O and forwards no Gate signal.
 Default enforcement is `suggest`. The management endpoints have no user
 authentication in this local phase; bind to loopback (`127.0.0.1`).
 
@@ -275,3 +276,118 @@ Older runs remain stored, but are absent from the current-run list. Paper succes
 refusal and validation failures do not emit replay stream events or Gate decisions
 and do not call the Guardian reduce-only executor. Persistence is local,
 single-worker, and protected by the same desk lock and SQLite transaction boundary.
+
+## Phase 1 Marketplace and backtests
+
+The API uses a separate SQLite file at `GUARDIAN_MARKET_DB_PATH` (default `data/market.db`).
+Populate it with [the public historical ingestion CLI](market-data.md). Legacy replay
+and manual paper ledgers remain independent. Numeric results are simulated.
+A nested dataset manifest describes observed market data with `simulated: false`,
+while the API envelope is `simulated: true`.
+
+| Method and path | Response |
+| --- | --- |
+| GET `/marketplace` | Fictional executable listing metadata. |
+| GET `/marketplace/{strategy_id}` | Strategy rules, configurable defaults and local compatible dataset manifests. |
+| GET `/marketplace/datasets/{dataset_id}` | Full observed-data manifest and integrity ID. |
+| POST `/marketplace/{strategy_id}/backtests` | Synchronous persisted run summary, counts, metrics, funding status, config and run ID. |
+| GET `/backtests/{run_id}` | Identical reproducible run summary. |
+| GET `/backtests/{run_id}/equity` | Close timestamps, equity, cash, positions, exposures, P&L and normalized periodic returns. The envelope includes strategy/version, run, dataset, return frequency, initial capital and execution mode. Optional `stride` samples rows and retains the last. Default 1 supplies the full series. |
+| GET `/backtests/{run_id}/trades` | Completed trades, all simulated fills, orders and signals. Order states distinguish fills, below-lot and invalid-price rejection, and absent next bar. |
+
+`POST /marketplace/alpha-trend-btc/backtests` takes:
+
+```json
+{
+  "dataset_id": "b646dab1cc4b56443c676dc4a308a19f56dcdd82160a98aec2a5940402402d13",
+  "config": {
+    "fast": 20,
+    "slow": 50,
+    "initial_capital": 10000,
+    "allocation": 0.25,
+    "fee_bps": 5,
+    "slippage_bps": 2
+  }
+}
+```
+
+Optional `start` and `end` are aligned UTC Unix seconds, inclusive and exclusive
+respectively. The default uses the finalized dataset range. New runs verify dataset
+integrity before computing and are keyed by dataset, strategy/execution version,
+effective range and complete configuration. Errors use `{simulated, code, message}`.
+Missing datasets and runs produce 404. Incompatible data, gaps, invalid periods and
+short warm-up produce 422. A dataset integrity mismatch produces 409. All strategy
+signal, order, fill, position and return records are attributed to the simulated run.
+
+## Phase 2 Historical Paper Replay
+
+All historical paper endpoints are under `/historical-paper`. Their response
+envelopes are simulated. BTCUSD and ETHUSD tapes are observed and pinned by
+manifest IDs. A separate SQLite file is controlled by
+`GUARDIAN_HISTORICAL_PAPER_DB_PATH`. See [methodology](historical-paper.md).
+
+| Endpoint | Contract |
+| --- | --- |
+| GET `/marketplace` | Versioned catalogue with last real calculated backtest summary and actual subscription status. |
+| GET `/marketplace/{strategy_id}` | Version, supported modes, parameter schema, defaults and compatible historical manifests. |
+| POST `/marketplace/{strategy_id}/backtests` | Same causal batch contract, validated against the selected listing's configuration schema. |
+| GET `/historical-paper/datasets` | Complete eligible five-minute manifests grouped by BTCUSD and ETHUSD. |
+| POST `/historical-paper/sessions` | `datasets: {BTCUSD, ETHUSD}` maps both symbols to manifest IDs, with inclusive `start` and exclusive `end` UTC seconds. Creates a paused session and archives an eligible previous session. |
+| GET `/historical-paper/session` | Current session, dataset IDs, committed cursor, progress bounds, playback and last market observations. |
+| POST `/historical-paper/session/control` | `session_id` and `action` (play, pause, speed, step). Pass `speed` for speed. Pass expected `cursor` and optional `count` for a paused forward step. Stale controls get 409. |
+| GET/POST `/historical-paper/subscriptions` | List instances, or reserve capital from `strategy_id`, `allocated_capital`, optional `config`, `execution_mode` and required `request_id`. Repeating the same request is idempotent. |
+| POST `/historical-paper/subscriptions/{id}/control` | `action` is start, pause, resume or stop. Stop requires `policy` of retain or close. Close executes at the next eligible market open. |
+| GET `/historical-paper/subscriptions/{id}` | Persisted lifecycle, configuration, latest status, orders, signals, fills, costs, positions, equity and timestamped normalized returns. Optional `stride` samples marks, always keeping the final point. |
+| GET `/historical-paper/account` | Account equity, allocated principal, unallocated cash, open position attribution, realized/unrealized P&L, fees and reconciliation error. |
+| GET `/historical-paper/sessions/{id}/equity` | Full account equity history for the chosen session. |
+
+Equity observations expose their execution mode, version, definition and
+instance IDs, subscription/session or batch run IDs where applicable, dataset
+provenance, instruments, interval, UTC `ts`, `equity`, `periodic_return`,
+allocated capital and `external_cash_flow`. Partially allocated positions or an
+expired historical tape cannot be silently unwound as part of a reset.
+
+## Phase 3 Trading Bot and Strategy Intelligence
+
+`GET /trading-bot/templates` returns editable schemas. `GET /trading-bot` lists
+owned drafts and versions. `POST /trading-bot` creates a draft,
+`GET /trading-bot/{strategy_id}` retrieves it, and
+`PUT /trading-bot/{strategy_id}` edits its draft.
+`POST /trading-bot/validate` validates an editable configuration and reports
+field-level issues. `POST /trading-bot/{strategy_id}/versions` publishes the
+stored draft with a configuration hash and immutable version. Use
+`GET /trading-bot/{id}/versions/{version}/datasets` for compatible history and
+`POST /trading-bot/{id}/versions/{version}/backtests` for a versioned batch run.
+Request dataset and range follow the Marketplace contract. The existing
+`/backtests/{run_id}` endpoints expose owned run results, marks, and trades.
+`POST /trading-bot/{id}/versions/{version}/activate` takes
+`allocated_capital`, `session_id` and `request_id` to reserve capital and
+start against the current session atomically. Use the existing paper-control
+endpoints for pause, resume and stop.
+
+`GET /intelligence/eligible?mode=backtest|paper|asset` returns selectable series
+identifiers, source and approximate coverage. Post `{mode, ids, frequency,
+days, method, rolling_window}` to `/intelligence/pair` or
+`/intelligence/matrix`. Use exactly two IDs for a pair and 2–8 unique IDs for
+a matrix. Use backtest run IDs, paper subscription IDs or observed dataset
+IDs as appropriate. Frequency is `5m`, `1h`, or `1d`. Method is
+`pearson` or `spearman`. Days are 7, 30, 90, or null for full common
+history. Pair responses include both coefficients, structured unavailable
+reasons, coverage, normalized curves, selected trailing method and supported
+exposure. Set optional `include_returns: true` for the full aligned rows.
+Matrix responses use pairwise-complete samples and include the method and
+per-cell counts. [Validation, quantitative methodology and acceptance](strategy-intelligence.md)
+
+## Phase 4 Live Paper Trading
+
+`GET /live-paper/status` returns `simulated`, `enabled`, `state`, `session_id`, `market_socket`, `last_confirmed_boundary` after the publication grace, and `missing_candle_open` when recovery is blocked by a gap. Relevant states are `disabled`, `idle`, `connecting`, `connected`, `reconnecting`, `recovering`, `gap`, and `data_unavailable`.
+
+`POST /live-paper/session` with no body starts or returns the current live session. It returns `409 live_paper_disabled` unless enabled on the API, `409 paper_session_has_exposure` if the current session still has bound capital or is replaying, and `503 live_market_data_unavailable` if public product metadata cannot be loaded. Start is idempotent for the current live session.
+
+The existing `/historical-paper/session`, subscription, history and account routes serve the shared ledger. The active live session has `execution_mode: "live_paper"` and `end: null`. Its `cursor` equals the last finalized close once there is a market snapshot. Live time cannot be stepped with `/historical-paper/session/control`. For live orders, `eligible_open_ts` is the first admissible five-minute open and `recorded_at` is the UTC receipt time in seconds. Fills include both the opening timestamp and `recorded_at` for ledger booking.
+
+Use `mode: "live"` with `/intelligence/eligible`, `/intelligence/pair`, or `/intelligence/matrix` for live paper comparisons. Live and historical paper IDs cannot be interchanged. A pair from different live sessions is incompatible. [Timing and recovery details](live-paper.md)
+
+## Phase 5 unified paper portfolio
+
+Use `/paper-portfolio/risk`, `/paper-portfolio/preflight` and `/paper-portfolio/orders` for the shared observed-market account. The revision changes when a strategy or manual fill is recorded, the market advances, or free capital changes. A stale order returns `409 snapshot_changed`. The existing replay `/portfolio`, `/preflight` and `/paper-orders` keep their independent synthetic meaning. [Request fields and accounting](paper-portfolio.md#http-and-persistence)

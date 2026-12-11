@@ -1,5 +1,16 @@
 # Assumptions and decisions
 
+## Phase 5 unified paper portfolio
+
+- Manual buys reserve full entry notional, and user-directed sells can reduce or close that position. Reserve, cash, cost and realized P&L use the same account as strategy allocations. Quoted execution uses the last finalized close and existing fee and slippage defaults. A live quote older than two intervals or in a disconnected feed is unavailable.
+- The observed paper book supplies marks and contract multipliers. The frozen package supplies the seed-42 synthetic scenario history and mixed two-day scenario set, with unneeded option inputs set to zero for perpetuals. The paper-specific risk limit is 5% of initial capital, independent of current ES. [Accounting and preflight](paper-portfolio.md)
+
+## Phase 4 live paper market clock
+
+- Live mode is explicitly enabled and uses physical UTC receipt time. A pair is eligible once both public WebSocket buckets advance and the five-second publication grace elapses. REST supplies the admitted traded candle to allow recovery without trusting a mutable socket payload.
+- Recovery advances up to 120 contiguous pairs per cycle. The newest close may generate a new signal for 60 seconds. Older recovered candles update marks and indicators without generating historical orders.
+- A live simulated fill uses an observed open strictly after the recorded decision or close request. Booking waits for finalized candle data and retains the actual booking time. The historical next-open convention remains separate. [Live paper methodology](live-paper.md)
+
 This file records choices made while building Guardian. Per `AGENTS.md`, when a
 requirement is ambiguous we take the simplest option, record it here, and keep
 moving.
@@ -644,3 +655,26 @@ RED entry veto state_red and approved-pause veto entries_paused.
   Apache license/copyright is available locally at /chart-license.txt. There is no
   claim that optional user navigation to TradingView works offline.
 - R2 adds Trade alongside the R0 screens. Four-screen consolidation is R3.
+
+## Phase 1 historical marketplace backtest
+
+AlphaTrend BTC uses a long-only 20/50 EMA on finalized five-minute observed bars
+with a whole-contract, unleveraged next-open paper execution model. Phase 1 assumes
+a 5 bps fee and 2 bps slippage per fill, adverse price-tick rounding, no funding,
+and a 365-day crypto year. The balance/P&L formulas, exact period conventions,
+run identity, storage, and measured results are recorded in [market data and
+backtest assumptions](market-data.md). The frozen risk formula issues are tracked
+in [engineering issues](ENGINEERING_ISSUES.md).
+
+## Phase 2 observed historical paper session
+
+The $50,000 default paper account reserves capital on subscription and starts each
+instance with a fresh balance. Aligned finalized BTCUSD/ETHUSD observations drive
+one forward-only clock. Pausing cancels pending orders and continues marks and
+indicator warm-up. Stopping either retains marked exposure or explicitly schedules
+a simulated close at the next eligible open. Funding and exchange margin and
+liquidation are excluded. See [paper execution and quantitative methodology](historical-paper.md).
+
+## Phase 3 observed-return analysis
+
+Time alignment uses complete UTC buckets, no zero-filling, and a 30-pair engineering threshold. The descriptive matrix exposes per-cell sample sizes. The custom builder allows long-only versioned declarations and excludes intra-instance external cash transfers. See [Phase 3 quantitative methodology](strategy-intelligence.md#returns-correlation-and-overlap).

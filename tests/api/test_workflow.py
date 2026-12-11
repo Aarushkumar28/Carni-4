@@ -287,7 +287,9 @@ def test_auto_permission_and_preauthorized_bound(tmp_path: Path) -> None:
             assert all(o["reduce_only"] and o["strategy_id"] != "MANUAL" for o in orders)
 
 
-def test_no_network_no_delta_and_no_secret_leaks(tmp_path: Path, monkeypatch, caplog) -> None:
+def test_offline_replay_blocks_network_and_preserves_secrets(
+    tmp_path: Path, monkeypatch, caplog
+) -> None:
     import ast
     import socket
 
@@ -300,14 +302,21 @@ def test_no_network_no_delta_and_no_secret_leaks(tmp_path: Path, monkeypatch, ca
             if isinstance(node, ast.Import)
             for alias in node.names
         ]
-        assert not any(name.startswith("guardian_delta") for name in imports)
+        delta_imports = {name for name in imports if name.startswith("guardian_delta")}
+        allowed = (
+            {"guardian_delta.history", "guardian_delta.live"}
+            if file.stem == "live_paper"
+            else set()
+        )
+        assert delta_imports <= allowed
 
+    def blocked(*args, **kwargs):
+        raise AssertionError("Offline replay must not open a network connection")
+
+    monkeypatch.setattr(socket.socket, "connect", blocked)
     with client_at(tmp_path) as c:
-
-        def blocked(*args, **kwargs):
-            raise AssertionError("P3 must not open a network connection")
-
-        monkeypatch.setattr(socket.socket, "connect", blocked)
+        assert c.get("/live-paper/status").json()["enabled"] is False
+        assert c.post("/live-paper/session").status_code == 409
         c.get("/portfolio").raise_for_status()
         c.post("/replay/seek", json={"tick_index": 4}).raise_for_status()
         c.post("/preview", json={"candidate_id": "e"}).raise_for_status()
