@@ -615,3 +615,17 @@ dialog::backdrop {
 footer {
   color: #a4b2c6;
 }
+
+/* Selection is navigation, never a benefit signal for candidate estimates. */
+.candidate.selected,
+.candidate.model-limited.selected {
+  background: #202b3c;
+  border-color: #b8c9df;
+  color: #edf3fc;
+}
+.modelled-delta {
+  color: #edf3fc;
+}
+main[data-stale="true"] .panel {
+  border-style: dashed;
+}

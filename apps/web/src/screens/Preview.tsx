@@ -7,7 +7,6 @@ import {
   Loading,
   Panel,
   PairTable,
-  SignedDelta,
   Empty,
 } from "../components/DeskUI";
 import { money, percent } from "../format";
@@ -54,22 +53,40 @@ export function PreviewScreen({ replay }: { replay: Replay }) {
         </button>
       </div>
       <Panel title="Candidate ranking">
+        <p className="muted">
+          Sorted by modelled change, not a recommendation.
+        </p>
         <div className="candidate-grid">
           {q.data.items.map((c) => (
             <button
               key={c.candidate_id}
-              className={`candidate ${c.candidate_id === p.candidate_id ? "selected" : ""}`}
+              className={`candidate ${c.model_limitation ? "model-limited" : ""} ${c.candidate_id === p.candidate_id ? "selected" : ""}`}
               onClick={() => setSelected(c.candidate_id)}
             >
               <small>
                 Rank {c.rank} · candidate {c.candidate_id}
               </small>
               <strong>
-                <SignedDelta value={c.delta_usd} />
+                <span className="modelled-delta">
+                  {c.delta_usd > ZERO ? "+" : ""}
+                  {money(c.delta_usd)}
+                </span>
               </strong>
-              <span>Change in ES95, USD</span>
+              <span>Modelled ES95 change, USD</span>
+              {c.candidate_id === "E" ? (
+                <span className="muted">
+                  Premium and daily theta unavailable, so this is not the full
+                  cost.
+                </span>
+              ) : null}
               {c.model_limitation ? (
-                <span className="chip amber">Model limitation</span>
+                <>
+                  <span className="chip amber">Model limitation</span>
+                  <span className="muted">
+                    Static engine cannot represent trend-following convexity;
+                    unreliable in either direction.
+                  </span>
+                </>
               ) : null}
             </button>
           ))}
@@ -88,7 +105,10 @@ export function PreviewScreen({ replay }: { replay: Replay }) {
           <div>
             <p>Change, USD</p>
             <strong>
-              <SignedDelta value={p.delta_usd} />
+              <span className="modelled-delta">
+                {p.delta_usd > ZERO ? "+" : ""}
+                {money(p.delta_usd)}
+              </span>
             </strong>
             {p.pct_suppressed || p.delta_pct === null ? (
               <p>Percent suppressed: small base ES.</p>
@@ -99,8 +119,9 @@ export function PreviewScreen({ replay }: { replay: Replay }) {
         </div>
         {p.model_limitation ? (
           <p className="notice amber">
-            Model limitation: path-dependent, not credited.{" "}
-            {p.model_limitation_note}. Do not present D as a hedge.
+            Model limitation: the static engine cannot represent trend-following
+            convexity; the figure is unreliable in either direction. D is not a
+            hedge.
           </p>
         ) : null}
         <p className="muted">

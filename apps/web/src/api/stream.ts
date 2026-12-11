@@ -33,6 +33,15 @@ export function reduceStream(
   if (event.type === "hello")
     return {
       ...state,
+      runId:
+        typeof event.payload.run_id === "string"
+          ? event.payload.run_id
+          : state.runId,
+      history:
+        typeof event.payload.run_id === "string" &&
+        event.payload.run_id !== state.runId
+          ? []
+          : state.history,
       cursor:
         state.cursor === null ? event.seq : Math.max(state.cursor, event.seq),
     };

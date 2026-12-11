@@ -90,3 +90,65 @@ it.each([1008, 1013])(
     vi.useRealTimers();
   },
 );
+
+it("marks disconnected figures stale and clears only after resumed data refresh", async () => {
+  vi.useFakeTimers();
+  const sockets: MockSocket[] = [];
+  class MockSocket {
+    onopen: (() => void) | null = null;
+    onclose: ((e: { code: number }) => void) | null = null;
+    onmessage: ((e: { data: string }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor(public url: string) {
+      sockets.push(this);
+    }
+    close() {}
+  }
+  vi.stubGlobal("WebSocket", MockSocket);
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, unmount } = renderHook(() => useStream(true), { wrapper });
+  expect(result.current.stale).toBe(true);
+  await act(async () => {
+    sockets[0].onopen?.();
+    sockets[0].onmessage?.({
+      data: JSON.stringify({
+        simulated: true,
+        seq: 1,
+        type: "hello",
+        ts: "2026-01-05T06:00:00+00:00",
+        payload: { run_id: "a" },
+      }),
+    });
+    await vi.advanceTimersByTimeAsync(250);
+  });
+  expect(result.current.stale).toBe(false);
+  expect(result.current.lastUpdate).toBe("2026-01-05T06:00:00+00:00");
+  expect(result.current.lastReceivedAt).toBe(new Date().toISOString());
+  expect(result.current.lastReceivedAt).not.toBe(result.current.lastUpdate);
+  act(() => sockets[0].onclose?.({ code: 1006 }));
+  expect(result.current.stale).toBe(true);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+    sockets[1].onopen?.();
+  });
+  expect(result.current.stale).toBe(true);
+  await act(async () => {
+    sockets[1].onmessage?.({
+      data: JSON.stringify({
+        simulated: true,
+        seq: 1,
+        type: "hello",
+        ts: "2026-01-05T12:00:00+00:00",
+        payload: { run_id: "b" },
+      }),
+    });
+    await vi.advanceTimersByTimeAsync(250);
+  });
+  expect(result.current.stale).toBe(false);
+  expect(result.current.state.runId).toBe("b");
+  unmount();
+  vi.useRealTimers();
+});

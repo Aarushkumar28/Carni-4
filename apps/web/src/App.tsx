@@ -13,6 +13,7 @@ import { Inbox } from "./screens/Inbox";
 import { BudgetScreen } from "./screens/Budget";
 import { Audit } from "./screens/Audit";
 import { SettingsScreen } from "./screens/Settings";
+import { utc } from "./format";
 import { Compare } from "./screens/Compare";
 
 function Desk() {
@@ -57,6 +58,20 @@ function Desk() {
           {stream.notice}
         </p>
       ) : null}
+      <p
+        id="data-freshness"
+        role="status"
+        className={`notice ${stream.stale ? "amber" : ""}`}
+      >
+        {stream.stale
+          ? "All live figures are stale."
+          : "Live data synchronized."}{" "}
+        Last verified update:{" "}
+        {stream.lastReceivedAt
+          ? utc(stream.lastReceivedAt)
+          : "not yet received"}
+        .
+      </p>
       <ReplayBar
         key={replay.data.run_id}
         replay={replay.data}
@@ -74,7 +89,11 @@ function Desk() {
             </button>
           ))}
         </nav>
-        <main id="main">
+        <main
+          id="main"
+          data-stale={stream.stale}
+          aria-describedby="data-freshness"
+        >
           <div className="page-heading">
             <div>
               <p className="eyebrow">{active.label}</p>

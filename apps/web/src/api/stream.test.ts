@@ -72,3 +72,22 @@ it("does not accept non-finite ticks or an unlabelled event", () => {
     initial,
   );
 });
+
+it("drops local tick history when reconnect hello names a new run", () => {
+  const initial = reduceStream(initialStream(), {
+    simulated: true,
+    seq: 10,
+    type: "tick",
+    ts: "now",
+    payload: { run_id: "old", tick_index: 1, es95: 20, ladder_level: "red" },
+  });
+  const state = reduceStream(initial, {
+    simulated: true,
+    seq: 10,
+    type: "hello",
+    ts: "later",
+    payload: { run_id: "new" },
+  });
+  expect(state.runId).toBe("new");
+  expect(state.history).toEqual([]);
+});

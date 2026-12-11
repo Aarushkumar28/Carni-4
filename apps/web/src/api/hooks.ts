@@ -39,6 +39,9 @@ export function useAction() {
 export function useStream(enabled: boolean) {
   const [state, setState] = useState(initialStream);
   const [status, setStatus] = useState("Connecting");
+  const [stale, setStale] = useState(true);
+  const [lastUpdate, setLastUpdate] = useState<string | null>(null);
+  const [lastReceivedAt, setLastReceivedAt] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const cursor = useRef<number | null>(null);
   const client = useQueryClient();
@@ -48,6 +51,8 @@ export function useStream(enabled: boolean) {
     let reconnect: ReturnType<typeof setTimeout> | undefined;
     let invalidate: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
+    let epoch = 0;
+    let latestTimestamp: string | null = null;
     function connect() {
       if (disposed) return;
       socket = new WebSocket(
@@ -58,6 +63,7 @@ export function useStream(enabled: boolean) {
       );
       socket.onopen = () => {
         setStatus("Connected");
+        setStale(true);
         void client.invalidateQueries({ queryKey: ["desk"] });
       };
       socket.onmessage = (message) => {
@@ -84,14 +90,28 @@ export function useStream(enabled: boolean) {
         setState((old) => reduceStream(old, event));
         cursor.current =
           previous === null ? event.seq : Math.max(previous, event.seq);
-        if (!invalidate)
+        latestTimestamp = typeof event.ts === "string" ? event.ts : null;
+        if (!invalidate) {
+          const scheduledEpoch = epoch;
           invalidate = setTimeout(() => {
             invalidate = undefined;
-            void client.invalidateQueries({ queryKey: ["desk"] });
+            const timestamp = latestTimestamp;
+            void client.invalidateQueries({ queryKey: ["desk"] }).then(() => {
+              if (!disposed && epoch === scheduledEpoch) {
+                setLastUpdate(timestamp);
+                setLastReceivedAt(new Date().toISOString());
+                setStale(false);
+              }
+            });
           }, INVALIDATE_MS);
+        }
       };
       socket.onclose = (event) => {
         if (disposed) return;
+        epoch += 1;
+        clearTimeout(invalidate);
+        invalidate = undefined;
+        setStale(true);
         // A fresh server's event log may be shorter than the saved session cursor.
         if (event.code === 1008 || event.code === 1013) {
           cursor.current = null;
@@ -113,5 +133,5 @@ export function useStream(enabled: boolean) {
       socket?.close();
     };
   }, [enabled, client]);
-  return { state, status, notice };
+  return { state, status, notice, stale, lastUpdate, lastReceivedAt };
 }

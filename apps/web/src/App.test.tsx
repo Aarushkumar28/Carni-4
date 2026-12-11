@@ -320,3 +320,66 @@ it("cancels approval with Escape without executing", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(api.decide).not.toHaveBeenCalled();
 });
+
+it.each([-1746.44, 2392.63])(
+  "keeps model-limited D neutral in either direction (%s)",
+  async (delta) => {
+    const rank = fixtures().rank;
+    const candidate = rank.items.find((p) => p.candidate_id === "D")!;
+    candidate.delta_usd = delta;
+    candidate.pct_suppressed = false;
+    candidate.delta_pct = delta / candidate.es_before;
+    vi.mocked(api.rank).mockResolvedValue(rank);
+    mount();
+    await page("Preview");
+    const card = await screen.findByRole("button", { name: /candidate D/ });
+    expect(card.classList.contains("model-limited")).toBe(true);
+    expect(card.querySelector(".positive, .negative")).toBeNull();
+    fireEvent.click(card);
+    expect(
+      screen.getAllByText(/unreliable in either direction/i).length,
+    ).toBeGreaterThan(0);
+    const panel = screen
+      .getByRole("heading", { name: /Candidate D · tick/ })
+      .closest("section")!;
+    expect(panel.querySelector(".positive, .negative")).toBeNull();
+  },
+);
+
+it("keeps every candidate row neutral and puts missing E costs beside its delta", async () => {
+  mount();
+  await page("Preview");
+  for (const id of ["C", "D", "E"]) {
+    const card = await screen.findByRole("button", {
+      name: new RegExp(`candidate ${id}`),
+    });
+    expect(card.querySelector(".positive, .negative")).toBeNull();
+  }
+  const e = screen.getByRole("button", { name: /candidate E/ });
+  expect(
+    within(e).getByText(
+      /premium and daily theta unavailable.*not the full cost/i,
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/sorted by modelled change, not a recommendation/i),
+  ).toBeTruthy();
+});
+
+it("marks the live data region stale with a timestamp and announces kill in text", async () => {
+  vi.mocked(api.settings).mockResolvedValue({
+    ...fixtures().settings,
+    kill_switch: true,
+  });
+  mount();
+  await screen.findByRole("heading", { name: "Book overview" });
+  const freshness = screen.getByText(/All live figures are stale/);
+  expect(freshness.textContent).toMatch(/Last verified update:/);
+  expect(freshness.getAttribute("role")).toBe("status");
+  expect(screen.getByRole("main").getAttribute("data-stale")).toBe("true");
+  const banner = screen.getByText(
+    "Kill switch ON · approvals blocked · Gate vetoes every signal",
+  );
+  expect(banner.getAttribute("role")).toBe("status");
+  expect((await screen.findAllByText("RED")).length).toBeGreaterThan(0);
+});
