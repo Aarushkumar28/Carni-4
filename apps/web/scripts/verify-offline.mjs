@@ -2,7 +2,13 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 // These are DOM namespace identifiers and React diagnostic text, not resources.
-const identifiers = ["http://www.w3.org/", "https://react.dev/errors/"];
+// The chart attribution is a user-selected navigation link, not a runtime load.
+// Direct fetch/resource uses still fail below, including this exact origin.
+const identifiers = [
+  "http://www.w3.org/",
+  "https://react.dev/errors/",
+  "https://www.tradingview.com/?utm_medium=lwc-link&utm_campaign=lwc-chart",
+];
 export function externalReferences(source) {
   // License comments are inert text, not resource origins.
   source = source.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -41,6 +47,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exitCode = 1;
   } else
     console.log(
-      "Offline bundle check passed: no external resource/network origins; only DOM namespace and React diagnostic identifiers allowed.",
+      "Offline bundle check passed: no external resource/network origins; only namespace/diagnostic identifiers and chart attribution navigation allowed.",
     );
 }

@@ -1,3 +1,4 @@
+import { Trade } from "./screens/Trade";
 import { useState } from "react";
 import { api } from "./api/client";
 import { useHealth, useRead, useStream } from "./api/hooks";
@@ -105,7 +106,13 @@ function Desk() {
             </div>
             <SimulatedBadge compact />
           </div>
-          {screenId === "overview" ? (
+          {screenId === "trade" ? (
+            <Trade
+              key={replay.data.run_id}
+              replay={replay.data}
+              kill={settings.data.kill_switch}
+            />
+          ) : screenId === "overview" ? (
             <Overview history={history} />
           ) : screenId === "collision" ? (
             <Collision replay={replay.data} />

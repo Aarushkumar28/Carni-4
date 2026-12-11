@@ -634,3 +634,6 @@ main[data-stale="true"] .panel {
 .usage-red>span {background:#ffb0ba}.usage-amber>span {background:#ffda8b}.usage-green>span {background:#9cf0cb}
 .usage-track i {position:absolute;top:-18px;border-left:3px solid #edf3fc;height:32px;font-size:11px;font-style:normal;padding-left:4px}
 .demo-drawer {margin:16px 0}.demo-drawer>summary {cursor:pointer;padding:12px}
+.trade-grid {display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:24px}
+.trade-grid>.panel {grid-column:1/-1}.trade-grid label {display:grid;gap:8px;margin:16px 0}.price-chart{width:100%;min-height:380px}
+@media(max-width:760px){.trade-grid{grid-template-columns:minmax(0,1fr)}}

@@ -20,3 +20,6 @@ export const CHART = { width: 800, height: 190, padding: 24 };
 export const MAX_NOTE_LENGTH = 500;
 
 export const CACHE_STALE_MS = 10000;
+
+export const TIME_UNITS = { millisecondsPerSecond: 1000 };
+export const DEFAULT_PAPER_SIZE = "0.001";

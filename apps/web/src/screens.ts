@@ -1,4 +1,5 @@
 export type ScreenId =
+  | "trade"
   | "overview"
   | "collision"
   | "preview"
@@ -18,6 +19,15 @@ export interface ScreenDefinition {
 }
 
 export const SCREENS: ScreenDefinition[] = [
+  {
+    id: "trade",
+    label: "Trade",
+    title: "Paper trade",
+    description:
+      "Check a proposed paper entry against your current replay book.",
+    emptyTitle: "No paper entries",
+    emptyBody: "Separate simulated ledger; replay unchanged.",
+  },
   {
     id: "overview",
     label: "Overview",

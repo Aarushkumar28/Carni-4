@@ -1,5 +1,9 @@
 import type {
   AuditEvent,
+  Prices,
+  PreflightResult,
+  PaperInput,
+  PaperEntry,
   Budget,
   Collisions,
   Health,
@@ -51,6 +55,20 @@ export async function request<T>(
   return data as T;
 }
 export const api = {
+  prices: (symbol: string, end: number, signal?: AbortSignal) =>
+    request<Prices>(
+      `/prices?symbol=${encodeURIComponent(symbol)}&end_tick=${end}`,
+      undefined,
+      "GET",
+      signal,
+    ),
+  preflight: (
+    body: Pick<PaperInput, "symbol" | "side" | "size">,
+    signal?: AbortSignal,
+  ) => request<PreflightResult>("/preflight", body, "POST", signal),
+  paperOrders: (signal?: AbortSignal) =>
+    request<Items<PaperEntry>>("/paper-orders", undefined, "GET", signal),
+  placePaper: (body: PaperInput) => request<PaperEntry>("/paper-orders", body),
   health: (signal?: AbortSignal) =>
     request<Health>("/health", undefined, "GET", signal),
   portfolio: (signal?: AbortSignal) =>
@@ -102,6 +120,19 @@ export function errorText(error: unknown): string {
   if (!(error instanceof ApiError))
     return "Could not reach Guardian. Check the local API and retry.";
   const messages: Record<string, string> = {
+    override_confirmation_required:
+      "Review and explicitly confirm this over-limit paper order.",
+    idempotency_conflict:
+      "This request key was used for a different order. Review the paper ledger.",
+    low_confidence:
+      "Not enough confidence in this risk estimate to place a paper order.",
+    insufficient_stress_coverage:
+      "Insufficient stress coverage. Paper entry is blocked.",
+    expired_instrument:
+      "This replay contract has expired. Choose a current instrument.",
+    no_mark: "A model price is unavailable. No paper fill was recorded.",
+    unsupported_instrument:
+      "This instrument cannot be priced by the current replay.",
     kill_switch: "The kill switch is on. No action was executed.",
     invalid_state:
       "This proposal is no longer open. Refresh to see its current status.",
@@ -112,7 +143,7 @@ export function errorText(error: unknown): string {
     manual_review_not_executable:
       "MANUAL needs human review and cannot be executed.",
     auto_not_authorized: "Auto is not authorized by the server.",
-    below_lot_step: "The reduction is below the configured lot step.",
+    below_lot_step: "The requested size is below the configured lot step.",
     unlabelled_data:
       "The API returned data without a simulated label. It was not displayed.",
     tick_out_of_range: "That tick is outside this replay. Choose another tick.",

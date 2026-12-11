@@ -36,3 +36,16 @@ it("declares a local favicon asset so production does not request missing favico
   expect(href?.startsWith("/")).toBe(true);
   expect(existsSync(`public${href}`)).toBe(true);
 });
+
+it("allows the bundled chart attribution navigation URL but rejects requests to it", () => {
+  const attribution =
+    "https://www.tradingview.com/?utm_medium=lwc-link&utm_campaign=lwc-chart";
+  expect(externalReferences(`const attribution="${attribution}"`)).toEqual([]);
+  expect(externalReferences(`fetch("${attribution}")`).length).toBeGreaterThan(
+    0,
+  );
+  expect(
+    externalReferences(`const cdn="https://www.tradingview.com/chart.js"`)
+      .length,
+  ).toBeGreaterThan(0);
+});
