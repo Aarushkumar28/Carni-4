@@ -24,6 +24,7 @@ export function PriceChart({ points }: { points: PricePoint[] }) {
     const series = chart.addSeries(LineSeries, {
       color: "#80e5c0",
       pointMarkersVisible: false,
+      crosshairMarkerVisible: false,
     });
     const time = (p: PricePoint) =>
       (Date.parse(p.ts) / TIME_UNITS.millisecondsPerSecond) as UTCTimestamp;

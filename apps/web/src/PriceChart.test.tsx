@@ -12,8 +12,8 @@ vi.mock("lightweight-charts", () => ({
   ColorType: { Solid: "solid" },
   LineSeries: "line-only",
   createChart: () => ({
-    addSeries: (kind: string) => {
-      chart.series(kind);
+    addSeries: (kind: string, options: unknown) => {
+      chart.series(kind, options);
       return { setData: chart.data };
     },
     timeScale: () => ({ fitContent: () => {} }),
@@ -33,7 +33,13 @@ it("uses a line with no OHLC fields, markers on daily points only, and cleans up
     daily_point,
   }));
   const view = render(<PriceChart points={points} />);
-  expect(chart.series).toHaveBeenCalledWith("line-only");
+  expect(chart.series).toHaveBeenCalledWith(
+    "line-only",
+    expect.objectContaining({
+      pointMarkersVisible: false,
+      crosshairMarkerVisible: false,
+    }),
+  );
   expect(chart.data.mock.calls[0][0]).toHaveLength(4);
   expect(Object.keys(chart.data.mock.calls[0][0][0]).sort()).toEqual([
     "time",
