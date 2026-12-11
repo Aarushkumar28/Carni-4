@@ -1,131 +1,144 @@
 import { useState } from "react";
-
+import { api } from "./api/client";
+import { useHealth, useRead, useStream } from "./api/hooks";
 import { Footer } from "./components/Footer";
 import { ReplayBar } from "./components/ReplayBar";
 import { SimulatedBadge } from "./components/SimulatedBadge";
-import { StatePanel } from "./components/StatePanel";
+import { Failure, Loading } from "./components/DeskUI";
 import { findScreen, SCREENS, type ScreenId } from "./screens";
+import { Overview } from "./screens/Overview";
+import { Collision } from "./screens/Collision";
+import { PreviewScreen } from "./screens/Preview";
+import { Inbox } from "./screens/Inbox";
+import { BudgetScreen } from "./screens/Budget";
+import { Audit } from "./screens/Audit";
+import { SettingsScreen } from "./screens/Settings";
+import { Compare } from "./screens/Compare";
 
-function NavItem({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={active ? "page" : undefined}
-      className={`shrink-0 rounded-lg px-3 py-2 text-left text-sm font-medium transition lg:w-full ${
-        active
-          ? "bg-emerald-400/10 text-emerald-200 ring-1 ring-inset ring-emerald-400/30"
-          : "text-slate-400 hover:bg-white/5 hover:text-slate-200"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function KillSwitchPreview() {
-  return (
-    <section className="mb-4 rounded-2xl border border-rose-500/25 bg-rose-500/[0.04] p-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold text-rose-200">Account kill switch</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            The control is rendered here so the shell is complete. It is disabled until
-            interventions and the gate are wired in Phase 5.
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled
-          className="cursor-not-allowed rounded-lg border border-rose-500/40 bg-rose-600/20 px-5 py-3 text-sm font-bold uppercase tracking-[0.16em] text-rose-200 opacity-70"
-        >
-          Kill switch
-        </button>
-      </div>
-    </section>
-  );
-}
-
-export default function App() {
+function Desk() {
   const [screenId, setScreenId] = useState<ScreenId>("overview");
-  const screen = findScreen(screenId);
-
+  const replay = useRead(["desk", "replay"], api.replay);
+  const settings = useRead(["desk", "settings"], api.settings);
+  const stream = useStream(true);
+  if (replay.isPending || settings.isPending) return <Loading />;
+  if (replay.error || settings.error)
+    return (
+      <Failure
+        error={replay.error ?? settings.error}
+        retry={() => {
+          void replay.refetch();
+          void settings.refetch();
+        }}
+      />
+    );
+  const active = findScreen(screenId);
+  const history =
+    stream.state.runId === replay.data.run_id ? stream.state.history : [];
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="border-b border-white/10 bg-[#080b12]/80 px-4 py-4 backdrop-blur sm:px-6">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="grid h-10 w-10 place-items-center rounded-xl border border-emerald-400/30 bg-emerald-400/10 text-lg font-black text-emerald-300"
-              aria-hidden="true"
-            >
-              G
-            </div>
-            <div>
-              <h1 className="text-base font-semibold tracking-wide text-slate-100">Guardian</h1>
-              <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">
-                Portfolio risk desk
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">
-              Replay
-            </span>
-            <SimulatedBadge />
-          </div>
-        </div>
-      </header>
-
-      <ReplayBar />
-
-      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col lg:flex-row">
-        <nav
-          aria-label="Primary"
-          className="border-b border-white/10 px-2 py-2 lg:w-56 lg:shrink-0 lg:border-r lg:border-b-0 lg:px-3 lg:py-6"
+    <>
+      <div className="connection">
+        <span
+          className={stream.status === "Connected" ? "positive" : "warning"}
+          role="status"
         >
-          <div className="flex gap-1 overflow-x-auto lg:flex-col">
-            {SCREENS.map((item) => (
-              <NavItem
-                key={item.id}
-                active={item.id === screenId}
-                label={item.label}
-                onClick={() => setScreenId(item.id)}
-              />
-            ))}
-          </div>
+          Stream: {stream.status}
+        </span>
+        <span className={settings.data.kill_switch ? "negative" : "muted"}>
+          Kill switch {settings.data.kill_switch ? "ON" : "off"}
+        </span>
+      </div>
+      {settings.data.kill_switch ? (
+        <div role="status" className="kill-banner">
+          Kill switch ON · approvals blocked · Gate vetoes every signal
+        </div>
+      ) : null}
+      {stream.notice ? (
+        <p role="status" className="notice amber">
+          {stream.notice}
+        </p>
+      ) : null}
+      <ReplayBar
+        key={replay.data.run_id}
+        replay={replay.data}
+        history={history}
+      />
+      <div className="desk-layout">
+        <nav aria-label="Primary">
+          {SCREENS.map((s) => (
+            <button
+              key={s.id}
+              aria-current={s.id === screenId ? "page" : undefined}
+              onClick={() => setScreenId(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
         </nav>
-
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <main id="main">
+          <div className="page-heading">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-400/80">
-                {screen.label}
-              </p>
-              <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-50">
-                {screen.title}
-              </h2>
-              <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-400">
-                {screen.description}
-              </p>
+              <p className="eyebrow">{active.label}</p>
+              <h2>{active.title}</h2>
+              <p className="muted">{active.description}</p>
             </div>
             <SimulatedBadge compact />
           </div>
-
-          {screen.id === "settings" ? <KillSwitchPreview /> : null}
-
-          <StatePanel title={screen.emptyTitle} body={screen.emptyBody} />
+          {screenId === "overview" ? (
+            <Overview history={history} />
+          ) : screenId === "collision" ? (
+            <Collision replay={replay.data} />
+          ) : screenId === "preview" ? (
+            <PreviewScreen replay={replay.data} />
+          ) : screenId === "inbox" ? (
+            <Inbox key={replay.data.run_id} kill={settings.data.kill_switch} />
+          ) : screenId === "budget" ? (
+            <BudgetScreen replay={replay.data} />
+          ) : screenId === "audit" ? (
+            <Audit />
+          ) : screenId === "settings" ? (
+            <SettingsScreen settings={settings.data} />
+          ) : (
+            <Compare />
+          )}
         </main>
       </div>
-
+    </>
+  );
+}
+export default function App() {
+  const health = useHealth();
+  return (
+    <div className="app">
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
+      <header>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            G
+          </span>
+          <div>
+            <h1>Guardian</h1>
+            <p>Portfolio risk desk</p>
+          </div>
+        </div>
+        <SimulatedBadge />
+      </header>
+      {health.error ? (
+        <main id="main">
+          <Failure error={health.error} retry={() => void health.refetch()} />
+        </main>
+      ) : health.isPending || !health.data.warm ? (
+        <main id="main" className="warming">
+          <h2>Warming up</h2>
+          <p role="status">
+            Waiting for the frozen replay’s risk contexts. Readiness is checked
+            automatically.
+          </p>
+        </main>
+      ) : (
+        <Desk />
+      )}
       <Footer />
     </div>
   );

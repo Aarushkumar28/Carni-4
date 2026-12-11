@@ -1,51 +1,111 @@
 import { useState } from "react";
-
-const SPEEDS = [1, 2, 5, 20] as const;
-
-export function ReplayBar() {
-  const [paused, setPaused] = useState(true);
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
-
+import { api } from "../api/client";
+import { useAction } from "../api/hooks";
+import type { Replay, Tick } from "../api/types";
+import { ONE, PRESETS, SPEEDS, ZERO } from "../constants";
+import { ActionError } from "./DeskUI";
+export function ReplayBar({
+  replay,
+  history,
+}: {
+  replay: Replay;
+  history: Tick[];
+}) {
+  const action = useAction();
+  const [target, setTarget] = useState(String(replay.tick_index));
+  const [preset, setPreset] = useState(replay.preset);
+  const maximum = Math.max(
+    ONE,
+    replay.tick_index,
+    ...history.map((t) => t.tick_index),
+  );
   return (
-    <div className="border-b border-white/10 bg-[#0b101a]/90 px-4 py-2 backdrop-blur sm:px-6">
-      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        <span className="inline-flex items-center gap-2 rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-1 font-semibold uppercase tracking-[0.16em] text-amber-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-300" aria-hidden="true" />
-          Replay mode
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setPaused((value) => !value)}
-            className="rounded-md border border-white/10 bg-white/5 px-3 py-1.5 font-medium text-slate-200 transition hover:bg-white/10"
-          >
-            {paused ? "Play" : "Pause"}
-          </button>
-          <button
-            type="button"
-            className="rounded-md border border-white/10 bg-white/5 px-3 py-1.5 font-medium text-slate-200 transition hover:bg-white/10"
-          >
-            Jump to spike
-          </button>
-        </div>
-        <label className="flex items-center gap-2 text-slate-400">
+    <div className="replay-bar">
+      <div className="toolbar">
+        <span className="chip">Replay · {replay.status}</span>
+        <button
+          disabled={action.isPending}
+          onClick={() =>
+            action.mutate(() =>
+              api.control(replay.status === "playing" ? "pause" : "play"),
+            )
+          }
+        >
+          {replay.status === "playing" ? "Pause" : "Play"}
+        </button>
+        <label>
           Speed
           <select
-            value={speed}
-            onChange={(event) => setSpeed(Number(event.target.value) as (typeof SPEEDS)[number])}
-            className="rounded-md border border-white/10 bg-[#0b101a] px-2 py-1.5 text-slate-200 outline-none focus:border-emerald-400/50"
+            value={replay.speed}
+            onChange={(e) =>
+              action.mutate(() =>
+                api.control("speed", { speed: Number(e.target.value) }),
+              )
+            }
           >
-            {SPEEDS.map((value) => (
-              <option key={value} value={value}>
-                {value}x
+            {SPEEDS.map((speed) => (
+              <option value={speed} key={speed}>
+                {speed} ticks/s
               </option>
             ))}
           </select>
         </label>
-        <span className="text-slate-500">
-          Replay engine connects in Phase 2; controls are hosted here from the first screen.
-        </span>
+        <label className="seek-range">
+          Observed ticks
+          <input
+            aria-label="Seek observed tick"
+            type="range"
+            min={ZERO}
+            max={maximum}
+            value={replay.tick_index}
+            onChange={(e) =>
+              action.mutate(() =>
+                api.control("seek", { tick_index: Number(e.target.value) }),
+              )
+            }
+          />
+        </label>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            action.mutate(() =>
+              api.control("seek", { tick_index: Number(target) }),
+            );
+          }}
+        >
+          <label>
+            Exact tick
+            <input
+              type="number"
+              min={ZERO}
+              step={ONE}
+              required
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            />
+          </label>
+          <button disabled={action.isPending}>Seek</button>
+        </form>
+        <label>
+          Preset
+          <select value={preset} onChange={(e) => setPreset(e.target.value)}>
+            {PRESETS.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          disabled={action.isPending}
+          onClick={() => action.mutate(() => api.control("reset", { preset }))}
+        >
+          Reset run
+        </button>
       </div>
+      <p className="muted run-id">
+        Run {replay.run_id} · tick {replay.tick_index}. Slider covers observed
+        ticks; the server validates exact seeks.
+      </p>
+      <ActionError error={action.error} />
     </div>
   );
 }
