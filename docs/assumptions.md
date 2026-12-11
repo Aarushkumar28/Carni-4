@@ -479,3 +479,15 @@ This section supersedes the P2 bootstrap-only measurement checkpoint above.
 - Final-pass canonical checkpoint is `uv run python -m guardian_sim.report`;
   the old scripts/run_replay.py metadata describes the prior measurement method
   and is not used for the final checkpoint (scripts are outside this fix scope).
+- Atomic expiry guard uses the existing two-day horizon plus one six-hour tick
+  (2.25 days); it does not alter A/B/C scheduled rolls on the measured paths.
+- Final review reports first AMBER and RED as exact observed states, with signed
+  hours before peak-loss CLOSE. A direct GREEN-to-RED jump can make first AMBER
+  occur after first RED. Negative lead times are explicit failures of early warning.
+- Fresh read-only Delta probe (Dec 11) failed hostname resolution in this sandbox;
+  current testnet IV comparison remains unverified. No calibration was performed.
+- Final Claude review agreed to freeze/tag P2 and preserve adverse findings.
+  Reviewer prose reused an older A/C stress correlation (~.95). The actual final
+  long_run daily result is .9956204804526394 calm / .9670470801764306 stress;
+  computed checkpoint tables override reviewer prose. External model suggestions
+  are reviewed, never treated as numerical evidence or unrestricted authorization.
