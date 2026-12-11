@@ -169,3 +169,71 @@ GUARDIAN_FROZEN_ARTIFACT_DIR=/tmp uv run pytest tests/api/test_frozen_acceptance
 
 This optional gate is available for CI but existing CI configuration was not
 changed outside the approved apps/api, tests and docs scope.
+
+## R1 read-only product additions
+
+All routes below are local simulated evaluations, with `simulated:true`. They
+never insert orders, decisions, audit rows or stream events, including on errors.
+Existing authenticated Gate writes and its validation semantics are unchanged.
+Reads hold the desk lock so their run/tick and market stay consistent.
+
+| Method | Route / request | Result |
+|---|---|---|
+| POST | `/preflight` with `{"symbol":"BTC-PERP","side":"buy","size":0.001}` | Advisory MANUAL candidate evaluation; no order or saved decision |
+| GET | `/prices?symbol=BTC-PERP&start_tick=0&end_tick=7` | Inclusive six-hour replay spot samples; BTC-PERP or ETH-PERP only |
+| GET | `/gate/decisions` | Persisted decisions for the current run; empty list when none |
+| GET | `/strategies` | Demo display-name/source/description/underlying configuration plus active flag |
+| GET / POST | `/rank` and `/preview` | Added E cost fields described below |
+
+`/prices` defaults start_tick=0, end_tick=current tick. An explicit range may
+inspect the whole preset, including future replay samples; it never feeds the
+preflight evaluator. Inverted/out-of-preset ranges and unsupported symbols return
+422. Each item has tick_index, ts, price and daily_point. `step_hours:6`,
+`series_kind:"line"`, caption “Model-generated prices, 6-hour samples, interpolated
+between daily values”. daily_point is true only on the daily close (every fourth
+captured state). No OHLC fields; chart markers must use daily_point only.
+
+`/preflight` accepts exactly symbol, side (buy/sell), size (positive finite decimal,
+maximum six decimal places). Unknown fields and invalid sizes return422. Supported
+instruments are current-book contracts plus BTC/ETH perps. Expired contracts,
+unsupported instruments, kill, invalid stress coverage or low ES confidence return
+`verdict:"blocked"` with a reason_code; missing economic outputs remain null.
+Sub-lot size blocks. The existing configured lot assumptions apply, never claimed
+as verified exchange rules. Requested and evaluated (rounded) sizes are separate.
+
+It calls the existing snapshot with a candidate attributed to MANUAL and the exact
+current tick's scenario set and total budget. It checks MANUAL utilisation and
+portfolio utilisation <=1, as in the Gate's strategy/total headroom test, and tries
+fractions1,.75,.5,.25,.1 in descending order. `largest_fitting_size` means the
+largest **tried fraction**, not a continuous optimum. `fits` means the whole
+lot-rounded quantity fits; `too_big` means it does not (possibly zero fitting size).
+Preflight is an advisory what-if: it does not execute the ladder's suggestions or
+advance its hysteresis/dwell state. Existing RED does not itself prohibit this
+read-only calculation; risk limits still determine the verdict. No risk defaults
+or Gate formula changed. A frozen replay book excludes previous after_action and
+future R2 paper-ledger entries; it is not a compounded account simulation.
+
+Outputs: run_id/tick_index/ts, advisory:true, forwarded:false, es_before/es_after,
+delta_usd, percent (fraction, null below the existing small-base threshold),
+pct_suppressed, largest_fitting_size, coverage_valid/confidence,
+limit_usage_before/after (used_usd,limit_usd,utilisation), ladder_before/after.
+Structural overlap isolates the new order for comparison with each existing
+strategy, including MANUAL, while the budget evaluation merges it into MANUAL.
+Each overlap item has structural facts and `empirical:null`, n_calm/n_normal/
+n_stress:null, n_unit:"days": a new order has no observed P&L history. It must
+never be presented as an empirical correlation or a percent of days. No synthetic
+history is assigned to a newly entered order.
+
+E cost fields in `/rank` items and `/preview`: premium_paid_usd,
+theta_per_day_usd (signed daily theta), costs_as_of and costs_note. These expose
+exactly the open-position premium and exposure-vector theta extraction used by
+`guardian_sim.report` at the requested tick. They are computed with the existing
+frozen functions when no report row exists for that arbitrary tick; they are not
+interpolated from the report's peak/spike rows. Premium is for currently open E
+positions, not cumulative premiums over the run. Fields are null for C and D.
+The API adds data only; the frozen risk number does not become net of premium or
+execution cost. Frontend rendering belongs to a later phase.
+
+`/strategies` covers A/B/C/D/E/MANUAL, identifies actual current-book exposure with
+active, and labels names/sources as demo configuration, not exchange attribution.
+D explicitly retains the static trend-convexity model limitation.

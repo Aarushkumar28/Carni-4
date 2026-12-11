@@ -598,3 +598,21 @@ RED entry veto state_red and approved-pause veto entries_paused.
   visible limit marker. Missing levels remain neutral rather than implying GREEN.
 - R0 retains existing screen structure; the four-screen composition is R3. Replay
   controls now live in the closed Demo controls disclosure. No R1 endpoint exists.
+
+## R1 read-only product adapters
+
+- Preflight attributes the candidate to MANUAL for risk-limit evaluation; the
+  isolated structural comparison uses PREFLIGHT so overlap with existing MANUAL
+  is visible. It does not record or merge any ledger into the replay book.
+- Fractions and lot rounding follow the existing Gate orchestration. Largest
+  fitting means largest of the fixed tried fractions, not an optimized size.
+- New orders have no observed history: empirical overlap and n in days are null.
+  Missing historical data does not turn valid structural ES into low confidence;
+  blocking confidence is the existing ES bootstrap assessment for base and order.
+- Current RED does not block a read-only what-if; no action is executed, and the
+  existing utilisation limits determine fits/too_big. Kill still blocks preflight.
+- Prices can inspect an explicit future replay range but never change current
+  evaluation or leak into scenarios. Default range ends at current tick.
+- E costs reuse the sim report's existing open-premium/daily-theta extraction at
+  arbitrary ticks, since the report records cost rows only at peak/spike. This is
+  not a new formula and is not a cumulative cost or net-cost-adjusted ES claim.

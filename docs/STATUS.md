@@ -1,3 +1,53 @@
+# Guardian R1 checkpoint — 2026-12-11
+
+Five read-only API additions implemented; R2 not started. Risk and sim remain
+byte-unchanged from p4-complete. No frontend/dependency/ledger work in R1.
+
+- POST /preflight: current-book MANUAL candidate, existing scenarios/snapshot/
+  budgets/ladder, fixed descending fractions and lot rounding. Full-order ES
+  change, limit usage, largest tried fitting size, structural overlap; new-order
+  empirical history explicitly unavailable with n unit days. Kill, low ES
+  confidence, invalid coverage, unsupported/expired/sub-lot instruments block.
+- GET /prices: inclusive BTC/ETH replay price range, six-hour samples, line only,
+  exact model-generated interpolation caption and daily-point marker flags.
+- GET /gate/decisions: current-run persisted decisions, no writes.
+- /rank and /preview expose E's open premium/signed daily theta using exactly the
+  extraction in frozen sim.report; no new formula or cost-adjusted ES claim.
+- GET /strategies: configured names/source/description/underlying and active flag;
+  demo configuration, not verified exchange attribution.
+- New read-only route errors do not append audit/stream events; old endpoints
+  retain their existing behavior. Tests cover this including invalid inputs.
+
+Tests first reproduced missing routes, cost fields and preflight contract/helper.
+Nine R1 tests pass, including exact snapshot equality, coverage/confidence/kill
+blocks, validation, line samples/daily markers, current-run decision filtering,
+no persistence changes and costs equal to frozen report extraction.
+
+Measured SIMULATED preflight, seed42/K3000 (6007 scenarios), tick0:
+base ES95 $1599.7120924576295. BTC buy .001 fits: after $1606.6113565516987,
+change +$6.899264094069167,253.24ms including first tick construction. Buy .25:
+after $3324.5281159748547, largest tried fitting .125,243.60ms. Buy2: after
+$15398.240280595426, none fits,389.54ms. No orders or events created; constructor
+alone persisted its initial run/settings. Full outputs: [r1-checkpoint.json](r1-checkpoint.json).
+
+Limits: new order empirical correlation has no history; largest fitting is among
+fixed fractions, not a continuous optimum. E premium is current open-position
+premium, not cumulative run cost. Preflight evaluates the frozen book only;
+R2 paper ledger stays separate. Current RED can be inspected as an advisory
+what-if; existing headroom checks determine fits/too_big. Full R1 contract and
+request examples are in [api.md](api.md).
+
+Commits:9ed121f read adapters,1488345 E costs,89a6482 MANUAL preflight;
+final docs/evidence recorded separately.
+
+Full `UV_CACHE_DIR=/tmp/guardian-uv-cache make check` PASS:258 Python tests,
+2 opt-in skips,1 existing Starlette warning in106.79s. Frontend64 tests in9 files
+in2.84s; Ruff/mypy/ESLint/TypeScript/build/offline guard passed. Production build
+587ms; JS306.72kB /94.18kB gzip. Frozen risk/sim diff and git diff --check empty.
+[Full check transcript](r1-make-check.txt). Stopped at R1; wait for user direction.
+
+---
+
 # Guardian R0 checkpoint — 2026-12-11
 
 R0 frontend orientation completed; checks recorded below. R1 is not started.
