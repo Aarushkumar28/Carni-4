@@ -5,7 +5,7 @@ Guardian is a portfolio-level risk desk for retail traders who run several algos
 ## Hard rules
 - AI explains, code decides. Every risk number comes from deterministic code in packages/risk. The LLM only turns structured facts into one sentence; it never places orders and never invents numbers.
 - Never invent data or results. Anything simulated is labelled simulated in code, API responses and UI. No hardcoded demo figures: every number on screen is computed.
-- Safety defaults: ENFORCEMENT=suggest. Orders are reduce-only, idempotent (client_order_id), never assumed filled (reconcile order state), and blocked when the kill switch is on. Default API keys are read-only.
+- Safety defaults: ENFORCEMENT=suggest. Guardian-initiated orders are reduce-only, simulated, decision-gated, idempotent (client_order_id), never assumed filled (reconcile order state), and blocked when the kill switch is on. User paper entries are recorded in a separate simulated paper ledger, never forwarded anywhere or merged into the replay stream, and treated as MANUAL exposure (suggest-only, never auto-reduced). Real-money execution is out of scope. Default API keys are read-only.
 - Secrets come from env vars only; never log or commit them.
 - packages/risk is pure: no network, no wall clock, no randomness without an explicit seed argument.
 - Not financial advice: keep the disclaimer in the UI footer and README.
