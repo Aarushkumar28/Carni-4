@@ -1,0 +1,22 @@
+// UI configuration and frozen request-contract values, never simulated results.
+export const ZERO = 0,
+  ONE = 1,
+  PERCENT = 100;
+export const POLL_MS = 1000,
+  RECONNECT_MS = 1000,
+  INVALIDATE_MS = 250;
+export const SPEEDS = [1, 2, 5, 10, 20] as const;
+export const MULTIPLIERS = [1, 1.25, 1.5, 2] as const;
+export const DEFAULT_MULTIPLIER = 2;
+export const SUPPORTED_ALLOCATION = 50000;
+export const PRESETS = [
+  "calm_to_spike",
+  "long_run",
+  "volmageddon_2018",
+  "covid_march_2020",
+] as const;
+export const CHART = { width: 800, height: 190, padding: 24 };
+
+export const MAX_NOTE_LENGTH = 500;
+
+export const CACHE_STALE_MS = 10000;
