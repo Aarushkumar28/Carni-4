@@ -55,3 +55,10 @@ class Preflight(RequestModel):
     symbol: str = Field(min_length=1, max_length=150)
     side: Literal["buy", "sell"]
     size: Decimal = Field(gt=0, decimal_places=6, max_digits=20)
+
+
+class PaperOrder(Preflight):
+    idempotency_key: str = Field(pattern=r"^[A-Za-z0-9_-]{8,80}$")
+    run_id: str = Field(min_length=1, max_length=80)
+    tick_index: int = Field(ge=0)
+    confirm_override: bool = False

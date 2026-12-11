@@ -55,6 +55,7 @@ class Store:
             "runs",
             "interventions",
             "orders",
+            "paper_orders",
             "gate_decisions",
             "idempotency_keys",
             "settings_state",

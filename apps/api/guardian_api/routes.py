@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request, Response, WebSocket, WebSocketDisconnect
 from guardian_api.contracts import (
     Decision,
     Kill,
+    PaperOrder,
     Preflight,
     Preview,
     Reset,
@@ -25,6 +26,27 @@ from guardian_api.gate import evaluate
 
 def router(desk: Desk) -> APIRouter:
     routes = APIRouter()
+
+    @routes.get("/paper-orders")
+    def paper_orders() -> dict[str, Any]:
+        with desk.lock:
+            return {
+                "simulated": True,
+                "run_id": desk.state["run_id"],
+                "items": [
+                    o
+                    for o in desk.store.records("paper_orders")
+                    if o["run_id"] == desk.state["run_id"]
+                ],
+            }
+
+    @routes.post("/paper-orders")
+    def paper_entry(body: PaperOrder, response: Response) -> dict[str, Any]:
+        from guardian_api.paper import place_paper_order
+
+        result, repeated = place_paper_order(desk, body)
+        response.headers["Idempotent-Replay"] = str(repeated).lower()
+        return result
 
     @routes.post("/preflight")
     def order_preflight(body: Preflight) -> dict[str, Any]:

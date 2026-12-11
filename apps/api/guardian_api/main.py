@@ -99,6 +99,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
             "/prices",
             "/strategies",
             "/gate/decisions",
+            "/paper-orders",
             "/preflight",
         ):
             await asyncio.to_thread(request.app.state.desk.error, exc.code)
@@ -113,6 +114,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
             "/prices",
             "/strategies",
             "/gate/decisions",
+            "/paper-orders",
             "/preflight",
         ):
             await asyncio.to_thread(request.app.state.desk.error, f"http_{exc.status_code}")
@@ -131,6 +133,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
             "/prices",
             "/strategies",
             "/gate/decisions",
+            "/paper-orders",
             "/preflight",
         ):
             await asyncio.to_thread(request.app.state.desk.error, "validation_error")
