@@ -8,7 +8,16 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response, WebSocket, WebSocketDisconnect
 
-from guardian_api.contracts import Decision, Kill, Preview, Reset, Seek, Speed, UpdateSettings
+from guardian_api.contracts import (
+    Decision,
+    Kill,
+    Preflight,
+    Preview,
+    Reset,
+    Seek,
+    Speed,
+    UpdateSettings,
+)
 from guardian_api.controller import decide
 from guardian_api.desk import Desk, DeskError
 from guardian_api.gate import evaluate
@@ -16,6 +25,12 @@ from guardian_api.gate import evaluate
 
 def router(desk: Desk) -> APIRouter:
     routes = APIRouter()
+
+    @routes.post("/preflight")
+    def order_preflight(body: Preflight) -> dict[str, Any]:
+        from guardian_api.preflight import preflight
+
+        return preflight(desk, body)
 
     @routes.get("/prices")
     def price_series(

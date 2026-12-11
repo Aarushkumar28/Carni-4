@@ -49,3 +49,9 @@ class Signal(RequestModel):
     side: Literal["buy", "sell"]
     size: Decimal = Field(gt=0, decimal_places=6, max_digits=20)
     reduce_only: bool = False
+
+
+class Preflight(RequestModel):
+    symbol: str = Field(min_length=1, max_length=150)
+    side: Literal["buy", "sell"]
+    size: Decimal = Field(gt=0, decimal_places=6, max_digits=20)
