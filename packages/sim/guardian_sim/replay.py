@@ -57,6 +57,7 @@ class Replay:
         self._active: dict[str, list[bool]] = {s: [] for s in self._daily}
         self._last_level_change = 0
         self.budget: float | None = None
+        self.warnings: list[dict[str, object]] = []
         self.simulated = True
 
     def _next(self) -> ReplayTick:
@@ -119,6 +120,60 @@ class Replay:
             history_regimes=regimes,
             cache=self.cache,
         )
+        if self.ticks:
+            old = self.ticks[-1]
+            old_gross = sum(
+                abs(p.size) * p.instrument.multiplier * old.market.spot[p.instrument.underlying]
+                for p in old.book
+            )
+            gross = sum(
+                abs(p.size) * p.instrument.multiplier * market.spot[p.instrument.underlying]
+                for p in book
+            )
+            if (
+                old_gross > 0
+                and abs(gross / old_gross - 1) < 0.05
+                and result.report.es95 < 0.25 * old.snapshot.report.es95
+            ):
+                counterfactual = snapshot(
+                    book, old.market, self.seed, scenarios=scenarios, total_budget=self.budget
+                )
+                losses = result.context.pnl.losses()
+                raw = float(np.sort(losses)[-result.tail_size :].mean())
+                self.warnings.append(
+                    {
+                        "simulated": True,
+                        "index": index,
+                        "ts": market.ts.isoformat(),
+                        "kind": "ES_DROP_DIAGNOSTIC",
+                        "previous_es95": old.snapshot.report.es95,
+                        "current_es95": result.report.es95,
+                        "raw_tail_mean": raw,
+                        "gross_change_pct": gross / old_gross - 1,
+                        "iv_change": {
+                            u: market.atm_iv[u] - old.market.atm_iv[u] for u in market.atm_iv
+                        },
+                        "remaining_life_days": {
+                            "previous": [
+                                (p.instrument.expiry - old.market.ts).total_seconds() / 86400
+                                for p in old.book
+                                if p.instrument.expiry
+                            ],
+                            "current": [
+                                (p.instrument.expiry - market.ts).total_seconds() / 86400
+                                for p in book
+                                if p.instrument.expiry
+                            ],
+                        },
+                        "coverage_valid": result.report.coverage_valid,
+                        "current_book_previous_market_es95": counterfactual.report.es95,
+                        "current_book_current_market_es95": result.report.es95,
+                        "counterfactual_note": (
+                            "same current book/scenarios; previous vs current market "
+                            "includes time and price changes"
+                        ),
+                    }
+                )
         tick = ReplayTick(
             index, market, book, candidates, result, (perf_counter() - started) * 1000
         )
