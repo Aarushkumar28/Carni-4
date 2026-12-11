@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from guardian_api.tick_cache import TickRecord, decode, encode, load, save
+from guardian_risk.ledger import exposure_vectors
 from guardian_risk.preview import preview_candidate
 from guardian_sim.replay import Replay, ReplayTick
 
@@ -115,5 +116,16 @@ class Catalog:
             if key == "D"
             else ""
         )
+        # Same open-premium and daily-theta data extraction as guardian_sim.report.
+        data["premium_paid_usd"] = None
+        data["theta_per_day_usd"] = None
+        data["costs_as_of"] = tick.market.ts.isoformat()
+        data["costs_note"] = "Current open position premium and daily theta; not lifetime cost"
+        if key == "E":
+            data["premium_paid_usd"] = sum(
+                p.size * p.avg_price * p.instrument.multiplier for p in tick.candidates["E"]
+            )
+            exposure = exposure_vectors(tick.candidates["E"], tick.market)[0]
+            data["theta_per_day_usd"] = sum(x.theta for x in exposure.by_underlying.values())
         data["delta_usd"] = data["marginal"]
         return data
