@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: guardian-paper-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: codex/phase5-render-demo
+    dockerfilePath: ./infra/Dockerfile.render
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/healthz

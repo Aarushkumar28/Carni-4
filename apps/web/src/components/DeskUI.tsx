@@ -267,11 +267,17 @@ export function Confirm({
     </dialog>
   );
 }
-export function SignedDelta({ value }: { value: number }) {
+export function SignedDelta({
+  value,
+  digits = ZERO,
+}: {
+  value: number;
+  digits?: number;
+}) {
   return (
     <span className={value > ZERO ? "negative" : "positive"}>
       {value > ZERO ? "+" : ""}
-      {money(value)}
+      {money(value, digits)}
     </span>
   );
 }

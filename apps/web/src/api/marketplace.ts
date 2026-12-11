@@ -1,0 +1,167 @@
+import { request } from "./client";
+import { ONE } from "../constants";
+
+export type Strategy = {
+  strategy_id: string;
+  strategy_version: string;
+  name: string;
+  source_type: string;
+  instrument: string;
+  resolution: string;
+  indicator: string;
+  entry: string;
+  exit: string;
+  sizing: string;
+  warmup_bars: number;
+  category: string;
+  backtest?: PreviousRun | null;
+  subscribed?: boolean;
+};
+
+export type MarketData = {
+  id: string;
+  exchange: string;
+  request: { start: number; end: number };
+  finalized_end: number;
+  observations: number;
+  expected: number;
+  validation_failures: number;
+  missing: [number, number][];
+  retrieved_at: string;
+  contract: {
+    multiplier: number;
+    lot: number;
+    tick: number;
+    settlement: string;
+  };
+};
+
+export type BacktestConfig = Record<string, number> & {
+  initial_capital: number;
+  allocation: number;
+  fee_bps: number;
+  slippage_bps: number;
+};
+
+export type BacktestInput = {
+  dataset_id: string;
+  start: number;
+  end: number;
+  config: BacktestConfig;
+};
+
+export type Metrics = {
+  initial_equity: number;
+  ending_equity: number;
+  net_pnl: number;
+  total_return: number;
+  max_drawdown: number;
+  completed_trades: number;
+  win_rate: number | null;
+  fees: number;
+  slippage_cost: number;
+  transaction_costs: number;
+  realized_pnl: number;
+  unrealized_pnl: number;
+  exposure_seconds: number;
+  exposure_fraction: number;
+  return_observations: number;
+  annualized_volatility: number | null;
+  sharpe: number | null;
+};
+
+export type PreviousRun = {
+  run_id: string;
+  start: number;
+  end: number;
+  total_return: number;
+  max_drawdown: number;
+};
+
+export type Backtest = {
+  run_id: string;
+  start: number;
+  end: number;
+  counts: { equity: number };
+  metrics: Metrics;
+  return_frequency: string;
+  funding: "excluded";
+};
+
+export type EquityPoint = { ts: number; equity: number };
+
+export type Trade = {
+  entry_ts: number;
+  exit_ts: number;
+  contracts: number;
+  entry_price: number;
+  exit_price: number;
+  net_pnl: number;
+};
+
+export type Fill = {
+  order_id: number;
+  ts: number;
+  side: "buy" | "sell";
+  contracts: number;
+  price: number;
+  fee: number;
+};
+
+export const MARKET_UI = {
+  maxChartPoints: 1440,
+  isoMinuteEnd: 16,
+  hourSeconds: 3600,
+  hundredth: 0.01,
+  percentDigits: 2,
+};
+
+export const marketplace = {
+  catalogue: (signal?: AbortSignal) =>
+    request<{ items: Strategy[] }>("/marketplace", undefined, "GET", signal),
+  detail: (id: string, signal?: AbortSignal) =>
+    request<{
+      strategy: Strategy;
+      defaults: BacktestConfig;
+      datasets: MarketData[];
+      backtest?: PreviousRun | null;
+    }>(`/marketplace/${encodeURIComponent(id)}`, undefined, "GET", signal),
+  run: (id: string, body: BacktestInput) =>
+    request<Backtest>(`/marketplace/${encodeURIComponent(id)}/backtests`, body),
+  summary: (id: string) =>
+    request<Backtest>(`/backtests/${encodeURIComponent(id)}`),
+  equity: (id: string, stride: number) =>
+    request<{ items: EquityPoint[] }>(
+      `/backtests/${encodeURIComponent(id)}/equity?stride=${stride}`,
+    ),
+  trades: (id: string) =>
+    request<{ items: Trade[]; fills: Fill[] }>(
+      `/backtests/${encodeURIComponent(id)}/trades`,
+    ),
+};
+
+export type Result = {
+  run: Backtest;
+  points: EquityPoint[];
+  trades: Trade[];
+  fills: Fill[];
+  stride: number;
+};
+
+export async function fetchBacktestResult(run: Backtest): Promise<Result> {
+  const stride = Math.max(
+    ONE,
+    Math.ceil(run.counts.equity / MARKET_UI.maxChartPoints),
+  );
+  const [equity, trades] = await Promise.all([
+    marketplace.equity(run.run_id, stride),
+    marketplace.trades(run.run_id),
+  ]);
+  return {
+    run,
+    points: equity.items,
+    trades: trades.items,
+    fills: trades.fills,
+    stride,
+  };
+}

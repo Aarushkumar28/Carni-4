@@ -1,10 +1,14 @@
 import { PERCENT } from "./constants";
-export function money(n: number | null | undefined): string {
+export function money(
+  n: number | null | undefined,
+  fractionDigits = 0,
+): string {
   return typeof n === "number" && Number.isFinite(n)
     ? new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: "USD",
-        maximumFractionDigits: 0,
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
       }).format(n)
     : "Unavailable";
 }

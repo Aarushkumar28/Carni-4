@@ -17,9 +17,18 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from guardian_api.catalog import Catalog
 from guardian_api.db import create_engine_for, init_db
 from guardian_api.desk import Desk, DeskError
+from guardian_api.historical_paper import PaperDesk
+from guardian_api.intelligence import intelligence_router
+from guardian_api.live_paper import LiveFeed, live_paper_router
+from guardian_api.market_data import MarketStore
+from guardian_api.marketplace import marketplace_router
+from guardian_api.paper_routes import paper_router
+from guardian_api.paper_storage import MODE as HISTORICAL_PAPER_MODE
 from guardian_api.routes import router
 from guardian_api.settings import Enforcement, Mode, Settings, get_settings
 from guardian_api.store import Store
+from guardian_api.trading_bot import trading_bot_router
+from guardian_api.unified_paper import unified_paper_router
 
 
 class HealthResponse(BaseModel):
@@ -37,11 +46,38 @@ class HealthResponse(BaseModel):
     )
 
 
+def _records_desk_errors(path: str) -> bool:
+    return not path.startswith(
+        (
+            "/marketplace",
+            "/backtests",
+            "/historical-paper",
+            "/trading-bot",
+            "/intelligence",
+            "/paper-portfolio",
+        )
+    ) and path not in (
+        "/prices",
+        "/strategies",
+        "/gate/decisions",
+        "/paper-orders",
+        "/preflight",
+    )
+
+
 def create_app(settings: Settings | None = None, *, catalog: Catalog | None = None) -> FastAPI:
     resolved = settings or get_settings()
+    paper_path = resolved.historical_paper_db_path or resolved.db_path.with_name(
+        "historical-paper.db"
+    )
+    if paper_path.resolve() in (resolved.db_path.resolve(), resolved.market_db_path.resolve()):
+        raise ValueError("historical paper requires a separate SQLite file")
+    paper = PaperDesk(MarketStore(resolved.market_db_path), paper_path)
+    live_feed = LiveFeed(paper, enabled=resolved.live_paper_enabled)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        paper.recover()
         engine = create_engine_for(resolved)
         init_db(engine)
         app.state.engine = engine
@@ -67,10 +103,46 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
                     await asyncio.to_thread(warm_contexts)
                 await asyncio.to_thread(desk.advance)
 
+        async def paper_clock() -> None:
+            while True:
+                current = await asyncio.to_thread(paper.session)
+                if (
+                    current is None
+                    or current["execution_mode"] != HISTORICAL_PAPER_MODE
+                    or current["status"] != "playing"
+                ):
+                    await asyncio.sleep(0.25)
+                    continue
+                await asyncio.sleep(1 / current["speed"])
+                try:
+                    await asyncio.to_thread(
+                        paper.control_session,
+                        "step",
+                        current["id"],
+                        current["cursor"],
+                        1,
+                        None,
+                        worker=True,
+                    )
+                except DeskError as exc:
+                    if exc.code not in ("stale_paper_session", "stale_paper_cursor"):
+                        await asyncio.to_thread(
+                            paper.pause_on_error, current["id"], current["cursor"], exc.code
+                        )
+
         task = asyncio.create_task(clock())
+        paper_task = asyncio.create_task(paper_clock())
+        live_task = asyncio.create_task(live_feed.run()) if live_feed.enabled else None
         try:
             yield
         finally:
+            if live_task is not None:
+                live_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await live_task
+            paper_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await paper_task
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
@@ -85,6 +157,14 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         description="Portfolio-level risk desk for retail algo traders.",
         lifespan=lifespan,
     )
+    application.include_router(
+        marketplace_router(resolved.market_db_path, paper.subscribed_ids, paper.owns_custom)
+    )
+    application.include_router(paper_router(paper))
+    application.include_router(live_paper_router(live_feed))
+    application.include_router(trading_bot_router(paper))
+    application.include_router(intelligence_router(paper))
+    application.include_router(unified_paper_router(paper))
     application.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
@@ -95,13 +175,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
 
     @application.exception_handler(DeskError)
     async def desk_error(request: Request, exc: DeskError) -> JSONResponse:
-        if hasattr(request.app.state, "desk") and request.url.path not in (
-            "/prices",
-            "/strategies",
-            "/gate/decisions",
-            "/paper-orders",
-            "/preflight",
-        ):
+        if hasattr(request.app.state, "desk") and _records_desk_errors(request.url.path):
             await asyncio.to_thread(request.app.state.desk.error, exc.code)
         return JSONResponse(
             status_code=exc.status,
@@ -110,13 +184,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
 
     @application.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        if hasattr(request.app.state, "desk") and request.url.path not in (
-            "/prices",
-            "/strategies",
-            "/gate/decisions",
-            "/paper-orders",
-            "/preflight",
-        ):
+        if hasattr(request.app.state, "desk") and _records_desk_errors(request.url.path):
             await asyncio.to_thread(request.app.state.desk.error, f"http_{exc.status_code}")
         return JSONResponse(
             status_code=exc.status_code,
@@ -129,13 +197,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-        if hasattr(request.app.state, "desk") and request.url.path not in (
-            "/prices",
-            "/strategies",
-            "/gate/decisions",
-            "/paper-orders",
-            "/preflight",
-        ):
+        if hasattr(request.app.state, "desk") and _records_desk_errors(request.url.path):
             await asyncio.to_thread(request.app.state.desk.error, "validation_error")
         return JSONResponse(
             status_code=422,

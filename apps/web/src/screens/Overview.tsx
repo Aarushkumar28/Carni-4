@@ -102,7 +102,10 @@ export function Overview({ history }: { history: Tick[] }) {
       <div className="metrics">
         <Panel title="Portfolio worst-case loss (95%)">
           <div className="big-number">{money(p.book.es95)}</div>
-          <p>Expected loss in the worst tail · USD</p>
+          <p>
+            Expected shortfall averages modeled losses in the worst 5% of
+            two-day scenarios · USD
+          </p>
           <div className="actions">
             <LevelChip level={p.ladder_level} />
             <span className="chip">{p.book.confidence} confidence</span>

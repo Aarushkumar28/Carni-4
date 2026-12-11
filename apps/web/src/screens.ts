@@ -1,4 +1,11 @@
 export type ScreenId =
+  | "marketplace"
+  | "trading-bot"
+  | "intelligence"
+  | "my-strategies"
+  | "paper-portfolio"
+  | "paper-trade"
+  | "stress-lab"
   | "trade"
   | "overview"
   | "collision"
@@ -20,9 +27,70 @@ export interface ScreenDefinition {
 
 export const SCREENS: ScreenDefinition[] = [
   {
-    id: "trade",
+    id: "marketplace",
+    label: "Marketplace",
+    title: "Algo Marketplace",
+    description:
+      "Backtest demonstration algorithms on observed historical market data.",
+    emptyTitle: "No marketplace strategies",
+    emptyBody: "Marketplace listings will appear here when available.",
+  },
+  {
+    id: "trading-bot",
+    label: "Trading Bot",
+    title: "Trading Bot",
+    description: "Define, backtest and activate independent algorithms.",
+    emptyTitle: "No custom algorithms",
+    emptyBody: "Create an editable strategy draft.",
+  },
+  {
+    id: "intelligence",
+    label: "Guardian",
+    title: "Guardian Strategy Intelligence",
+    description:
+      "Compare periodic strategy returns and supported position exposures.",
+    emptyTitle: "Insufficient history",
+    emptyBody: "Run a backtest or advance an active paper session.",
+  },
+  {
+    id: "my-strategies",
+    label: "My Strategies",
+    title: "My Strategies",
+    description:
+      "Run subscribed algorithms on the shared observed market timeline.",
+    emptyTitle: "No subscribed strategies",
+    emptyBody: "Subscribe in Algo Marketplace.",
+  },
+  {
+    id: "paper-portfolio",
+    label: "Portfolio and Positions",
+    title: "Paper portfolio and positions",
+    description: "Balances and exposure from the shared paper account.",
+    emptyTitle: "No paper positions",
+    emptyBody: "Positions appear after simulated fills.",
+  },
+  {
+    id: "paper-trade",
     label: "Trade",
-    title: "Paper trade",
+    title: "Trade in the paper portfolio",
+    description:
+      "Check how a manual order changes risk alongside your running strategies.",
+    emptyTitle: "No paper orders",
+    emptyBody: "Start a paper session to trade against observed candle closes.",
+  },
+  {
+    id: "stress-lab",
+    label: "Synthetic Stress Lab",
+    title: "Synthetic Stress Lab",
+    description:
+      "Run model-generated scenarios for the legacy Guardian risk desk.",
+    emptyTitle: "Replay not available",
+    emptyBody: "Select a synthetic preset.",
+  },
+  {
+    id: "trade",
+    label: "Replay Trade",
+    title: "Synthetic replay trade what-if",
     description:
       "Check a proposed paper entry against your current replay book.",
     emptyTitle: "No paper entries",
