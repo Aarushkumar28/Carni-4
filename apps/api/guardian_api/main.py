@@ -95,7 +95,12 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
 
     @application.exception_handler(DeskError)
     async def desk_error(request: Request, exc: DeskError) -> JSONResponse:
-        if hasattr(request.app.state, "desk"):
+        if hasattr(request.app.state, "desk") and request.url.path not in (
+            "/prices",
+            "/strategies",
+            "/gate/decisions",
+            "/preflight",
+        ):
             await asyncio.to_thread(request.app.state.desk.error, exc.code)
         return JSONResponse(
             status_code=exc.status,
@@ -104,7 +109,12 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
 
     @application.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        if hasattr(request.app.state, "desk"):
+        if hasattr(request.app.state, "desk") and request.url.path not in (
+            "/prices",
+            "/strategies",
+            "/gate/decisions",
+            "/preflight",
+        ):
             await asyncio.to_thread(request.app.state.desk.error, f"http_{exc.status_code}")
         return JSONResponse(
             status_code=exc.status_code,
@@ -117,7 +127,12 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-        if hasattr(request.app.state, "desk"):
+        if hasattr(request.app.state, "desk") and request.url.path not in (
+            "/prices",
+            "/strategies",
+            "/gate/decisions",
+            "/preflight",
+        ):
             await asyncio.to_thread(request.app.state.desk.error, "validation_error")
         return JSONResponse(
             status_code=422,

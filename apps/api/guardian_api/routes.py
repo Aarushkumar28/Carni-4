@@ -17,6 +17,33 @@ from guardian_api.gate import evaluate
 def router(desk: Desk) -> APIRouter:
     routes = APIRouter()
 
+    @routes.get("/prices")
+    def price_series(
+        symbol: str = "BTC-PERP", start_tick: int = 0, end_tick: int | None = None
+    ) -> dict[str, Any]:
+        from guardian_api.product_reads import prices
+
+        return prices(desk, symbol, start_tick, end_tick)
+
+    @routes.get("/strategies")
+    def strategy_metadata() -> dict[str, Any]:
+        from guardian_api.product_reads import strategies
+
+        return strategies(desk)
+
+    @routes.get("/gate/decisions")
+    def gate_decisions() -> dict[str, Any]:
+        with desk.lock:
+            return {
+                "simulated": True,
+                "run_id": desk.state["run_id"],
+                "items": [
+                    d
+                    for d in desk.store.records("gate_decisions")
+                    if d["run_id"] == desk.state["run_id"]
+                ],
+            }
+
     @routes.get("/portfolio")
     def portfolio() -> dict[str, Any]:
         return desk.portfolio()
