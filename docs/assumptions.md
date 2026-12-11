@@ -441,3 +441,41 @@ This section supersedes the P2 bootstrap-only measurement checkpoint above.
 - Prior bootstrap-only seed42 golden is retained as golden_seed42_bootstrap.json
   for before/after diagnosis; the current golden freezes the corrected mixed
   replay. p1.1 denotes additive risk compatibility, not P3 authorization.
+
+## Final P2 review loop (2026-12-11)
+
+- User authorized direct project-context exchange with Claude's existing
+  "Hackathon proposal build plan" chat. Claude's review is checked against code;
+  repository rules and the user's scope take precedence. No risk changes here.
+- Review amended the non-economic ES continuity assertion into a diagnostic:
+  ES down >75% while gross notional changes <5% records raw tail mean, IV/life
+  changes, coverage and two snapshots of the current book under identical
+  scenarios at previous/current markets. This comparison includes both time
+  and price effects; it is not a pure decomposition. No ES floor is added.
+- A negative mean tail loss does not imply every tail scenario is profitable.
+- Registered labels use BTC EWMA squared daily log returns, alpha=.5 (one-day
+  half-life), annualized by 365; baseline median of prior 30 EWMA vols excludes
+  current day. Fourteen synthetic prior days (seed+2000) initialize labels.
+  All state changes dwell two days; thresholds 2.0/1.3/.9 remain fixed. Existing
+  generated prices/IV/shocks are byte-identical. This changes labels only.
+- IV is an annualized fraction, not percentage: 1.97 is 197%. Existing model
+  can generate extreme vol and clips IV at 3.0. It is a known simulation
+  limitation, not a unit conversion bug. No saved numeric IV range from the
+  Dec 8 Delta probe was found; historical range comparison is unverified.
+- E definition was fixed before measurement and approved in review: long .4 BTC
+  each leg, +/-3% OTM, 14-day maturity, weekly roll. Declared allocation equals
+  C at $50,000. D remains path-dependent: the static scenario engine cannot
+  represent trend-following convexity, so D is not presented as a hedge.
+- Daily empirical measurements sum six-hour MTM, omit any day without all four
+  active intervals for either strategy, and use seeded two-day block bootstrap.
+  n denotes full active-overlap days, not tick counts or a fitted statistical
+  effective sample size. Thirty-observation rule is applied unchanged to days.
+- Structural correlations are hypothetical scenario correlations; observed n in
+  days is N/A. Source history-day counts and two-day horizon are shown separately.
+- Review replaced the old RED-before-peak fixture assertion with reported AMBER/
+  RED lead time. Registered rolling labels produce a late RED in the demo.
+  No threshold/budget tuning is performed. Optional equity-budget revision is
+  not taken because account equity has not been independently specified.
+- Final-pass canonical checkpoint is `uv run python -m guardian_sim.report`;
+  the old scripts/run_replay.py metadata describes the prior measurement method
+  and is not used for the final checkpoint (scripts are outside this fix scope).

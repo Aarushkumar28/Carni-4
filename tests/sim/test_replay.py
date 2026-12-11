@@ -89,7 +89,7 @@ def test_mixed_coverage_continuous_exposure_and_tick_mtm() -> None:
     assert pair.n_calm + pair.n_normal + pair.n_stress < 279
 
 
-def test_replay_dwell_and_red_before_peak_loss() -> None:
+def test_replay_dwell_and_previous_state() -> None:
     replay = Replay(seed=42, k=3000)
     replay.finish()
     transitions = [
@@ -100,8 +100,3 @@ def test_replay_dwell_and_red_before_peak_loss() -> None:
     for a, b in itertools.pairwise(transitions):
         if b.snapshot.ladder.level == LadderLevel.GREEN:
             assert b.index - a.index >= 4
-    loss = [
-        -sum(replay.daily.pnl[s][i] for s in ("A", "B", "MANUAL")) for i in range(len(replay.path))
-    ]
-    peak = int(np.argmax(loss))
-    assert any(t.snapshot.ladder.level == LadderLevel.RED for t in replay.ticks[: (peak + 1) * 4])

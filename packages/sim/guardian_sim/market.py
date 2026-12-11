@@ -23,6 +23,7 @@ from numpy.typing import NDArray
 
 from guardian_risk.models import MarketState
 from guardian_risk.regime import RegimeState
+from guardian_sim.regimes import realised_regimes
 
 FloatArray = NDArray[np.float64]
 TRADING_DAYS: Final = 365
@@ -199,7 +200,7 @@ def _stress_level(annual_vol: float, base_vol: float) -> float:
     return max(annual_vol / base_vol - 1.0, 0.0)
 
 
-def generate_market_path(
+def _generate_market_path(
     preset: str | MarketPreset,
     seed: int,
 ) -> MarketPath:
@@ -346,6 +347,23 @@ def generate_market_path(
     )
 
 
+def generate_market_path(preset: str | MarketPreset, seed: int) -> MarketPath:
+    """Generate unchanged prices then apply registered rolling labels with 14 warm days."""
+    path = _generate_market_path(preset, seed)
+    warm = _generate_market_path(
+        replace(
+            path.preset,
+            name="regime_warmup",
+            days=14,
+            spike_day=None,
+            start_date=path.dates[0] - timedelta(days=14),
+        ),
+        seed + 2000,
+    )
+    labels = realised_regimes(path.returns["BTC"], warm.returns["BTC"])
+    return replace(path, regimes=labels.labels)
+
+
 def _long_run(preset: MarketPreset, seed: int) -> MarketPath:
     """Three fixed 50-day cycles; unchanged model parameters, seeds seed+i.
 
@@ -353,7 +371,7 @@ def _long_run(preset: MarketPreset, seed: int) -> MarketPath:
     designed statistics preset, not a fit or a reconstruction of market history.
     """
     episodes = [
-        generate_market_path(
+        _generate_market_path(
             replace(
                 preset,
                 name="long_run_episode",

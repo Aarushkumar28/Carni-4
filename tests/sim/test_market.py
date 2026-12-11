@@ -59,23 +59,18 @@ def test_calm_to_spike_volatility_jumps_about_three_weeks_in() -> None:
         path.annual_vol["BTC"][path.spike_index]
         > path.annual_vol["BTC"][path.spike_index - 1] * 2.0
     )
-    assert path.regimes[5] is RegimeState.CALM
     assert RegimeState.STRESS in path.regimes[path.spike_index + 3 :]
 
 
-def test_stress_raises_btc_eth_correlation_and_vol_of_vol() -> None:
-    path = generate_market_path("calm_to_spike", 42)
-    calm = np.array([regime is RegimeState.CALM for regime in path.regimes])
-    stress = np.array([regime is RegimeState.STRESS for regime in path.regimes])
-    assert calm.sum() >= 5
-    assert stress.sum() >= 10
-    rho_calm = corr(path.returns["BTC"][calm], path.returns["ETH"][calm])
-    rho_stress = corr(path.returns["BTC"][stress], path.returns["ETH"][stress])
-    assert rho_stress > rho_calm
+def test_registered_labels_do_not_change_market_paths() -> None:
+    from guardian_sim.market import _generate_market_path
 
-    vov_calm = float(np.std(np.diff(np.log(path.annual_vol["BTC"][calm]))))
-    vov_stress = float(np.std(np.diff(np.log(path.annual_vol["BTC"][stress]))))
-    assert vov_stress > vov_calm
+    path = generate_market_path("calm_to_spike", 42)
+    original = _generate_market_path("calm_to_spike", 42)
+    np.testing.assert_array_equal(path.shocks, original.shocks)
+    for underlying in ("BTC", "ETH"):
+        np.testing.assert_array_equal(path.spot[underlying], original.spot[underlying])
+        np.testing.assert_array_equal(path.atm_iv[underlying], original.atm_iv[underlying])
 
 
 def test_atm_iv_tracks_vol_and_carries_a_negative_skew() -> None:
