@@ -10,7 +10,7 @@ import {
   Panel,
   UsageTable,
 } from "../components/DeskUI";
-import { money, number } from "../format";
+import { money, number, utc } from "../format";
 import { ONE } from "../constants";
 
 export function ActionCard({
@@ -69,6 +69,10 @@ export function ActionCard({
         <div className="actions">
           <LevelChip level={p.level} />
         </div>
+        <p className="muted">
+          Suggested {p.created_at ? utc(p.created_at) : "time unavailable"};
+          figures below describe that suggestion.
+        </p>
         <p>{actionSentence(p)}</p>
         <details>
           <summary>Structured facts</summary>

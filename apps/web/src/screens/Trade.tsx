@@ -1,3 +1,4 @@
+import { PreviewScreen } from "./Preview";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "../api/client";
 import { useAction, useRead } from "../api/hooks";
@@ -15,6 +16,7 @@ import { DEFAULT_PAPER_SIZE, INVALIDATE_MS, ZERO } from "../constants";
 import { money, number, percent, rho, utc } from "../format";
 import { strategyName } from "../language";
 export function Trade({ replay, kill }: { replay: Replay; kill: boolean }) {
+  const [candidatesOpen, setCandidatesOpen] = useState(false);
   const [symbol, setSymbol] = useState("BTC-PERP");
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [size, setSize] = useState(DEFAULT_PAPER_SIZE);
@@ -296,6 +298,13 @@ export function Trade({ replay, kill }: { replay: Replay; kill: boolean }) {
           ))
         )}
       </Panel>
+      <details
+        className="candidate-analysis"
+        onToggle={(e) => setCandidatesOpen(e.currentTarget.open)}
+      >
+        <summary>Compare candidate strategies</summary>
+        {candidatesOpen ? <PreviewScreen replay={replay} /> : null}
+      </details>
       {confirm && result ? (
         <Confirm
           title="Place over-limit paper order"

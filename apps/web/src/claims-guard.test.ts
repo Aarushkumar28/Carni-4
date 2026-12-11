@@ -33,6 +33,7 @@ function violations(text: string) {
 it("rejects unsupported claims in production UI strings with only reasoned exact exceptions", () => {
   const files = [
     "src/App.tsx",
+    "src/language.ts",
     "src/screens.ts",
     "src/api/client.ts",
     ...["src/screens", "src/components"].flatMap((dir) =>

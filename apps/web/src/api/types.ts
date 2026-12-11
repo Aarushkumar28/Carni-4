@@ -107,6 +107,10 @@ export interface Preview extends Simulated {
   model_limitation: boolean;
   model_limitation_note: string;
   shock_replay: Shock[];
+  premium_paid_usd?: number | null;
+  theta_per_day_usd?: number | null;
+  costs_as_of?: string;
+  costs_note?: string;
 }
 export interface Rank extends Simulated {
   items: Preview[];
@@ -140,6 +144,8 @@ export interface Order extends Simulated {
   reconciled: boolean;
 }
 export interface Intervention extends Simulated {
+  created_at?: string;
+  decided_at?: string | null;
   id: string;
   run_id: string;
   tick_index: number;
