@@ -5,6 +5,7 @@ Secrets are read from the environment only and are never logged or committed.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -36,6 +37,18 @@ class Settings(BaseSettings):
     delta_api_key: SecretStr | None = Field(default=None, validation_alias="DELTA_API_KEY")
     delta_api_secret: SecretStr | None = Field(default=None, validation_alias="DELTA_API_SECRET")
     gate_secret: SecretStr | None = Field(default=None, validation_alias="GUARDIAN_GATE_SECRET")
+
+    replay_artifact_path: Path | None = Field(
+        default=None, validation_alias="GUARDIAN_REPLAY_ARTIFACT"
+    )
+    allow_auto: bool = Field(default=False, validation_alias="GUARDIAN_ALLOW_AUTO")
+    option_lot_step: Decimal = Field(
+        default=Decimal("1"), gt=0, validation_alias="GUARDIAN_OPTION_LOT_STEP"
+    )
+    perp_lot_step: Decimal = Field(
+        default=Decimal("0.001"), gt=0, validation_alias="GUARDIAN_PERP_LOT_STEP"
+    )
+    pct_min_base: float = Field(default=500, ge=0, validation_alias="GUARDIAN_PCT_MIN_BASE")
 
     @field_validator(
         "anthropic_api_key",
