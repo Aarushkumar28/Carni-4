@@ -1,13 +1,3 @@
-import { useState } from "react";
-import { useHealth, useRead } from "./api/hooks";
-import { Overview } from "./screens/Overview";
-import { Collision } from "./screens/Collision";
-import { PreviewScreen } from "./screens/Preview";
-import { Inbox } from "./screens/Inbox";
-import { BudgetScreen } from "./screens/Budget";
-import { Audit } from "./screens/Audit";
-import { SettingsScreen } from "./screens/Settings";
-import { Compare } from "./screens/Compare";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   fireEvent,
@@ -21,69 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { api, ApiError } from "./api/client";
 import { fixtures } from "./test/fixtures";
-// Retained panel regression tests exercise the same production components directly.
-// Actual four-screen navigation and integration are covered in R3.test.tsx.
-function PanelHarness() {
-  const [panel, setPanel] = useState("Overview");
-  const health = useHealth();
-  const replay = useRead(["desk", "replay"], api.replay);
-  const settings = useRead(["desk", "settings"], api.settings);
-  if (
-    health.isPending ||
-    !health.data?.warm ||
-    replay.isPending ||
-    settings.isPending
-  )
-    return <h2>Warming up</h2>;
-  if (!replay.data || !settings.data) return <p>Unavailable</p>;
-  const labels: Record<string, string> = {
-    Collision: "Overlap",
-    Preview: "Preflight",
-    Budget: "Risk limits",
-  };
-  return (
-    <>
-      <h1>Guardian</h1>
-      <nav>
-        {[
-          "Overview",
-          "Collision",
-          "Preview",
-          "Inbox",
-          "Budget",
-          "Audit",
-          "Settings",
-          "Compare",
-        ].map((name) => (
-          <button key={name} onClick={() => setPanel(name)}>
-            {labels[name] ?? name}
-          </button>
-        ))}
-      </nav>
-      <main>
-        <h2>Book overview</h2>
-        {panel === "Overview" ? (
-          <Overview history={[]} />
-        ) : panel === "Collision" ? (
-          <Collision replay={replay.data} />
-        ) : panel === "Preview" ? (
-          <PreviewScreen replay={replay.data} />
-        ) : panel === "Inbox" ? (
-          <Inbox kill={settings.data.kill_switch} />
-        ) : panel === "Budget" ? (
-          <BudgetScreen replay={replay.data} />
-        ) : panel === "Audit" ? (
-          <Audit />
-        ) : panel === "Settings" ? (
-          <SettingsScreen settings={settings.data} />
-        ) : (
-          <Compare />
-        )}
-      </main>
-    </>
-  );
-}
-function mount(actualApp = false) {
+function mount() {
   return render(
     <QueryClientProvider
       client={
@@ -95,7 +23,7 @@ function mount(actualApp = false) {
         })
       }
     >
-      {actualApp ? <App /> : <PanelHarness />}
+      <App />
     </QueryClientProvider>,
   );
 }
@@ -189,20 +117,14 @@ describe("screens against frozen contracts", () => {
     ).toBeGreaterThan(0);
   });
   it("excludes low-confidence pairs from highlights", async () => {
-    const p = fixtures().portfolio;
-    p.strategies.push(
-      { ...p.strategies[0], id: "B" },
-      { ...p.strategies[0], id: "C" },
-    );
-    vi.mocked(api.portfolio).mockResolvedValue(p);
     mount();
     await page("Collision");
-    await screen.findByText("BTC daily strangle and BTC option seller");
+    await screen.findByText("BTC daily strangle ↔ BTC option seller");
     expect(screen.getAllByText("Low confidence").length).toBeGreaterThan(0);
     expect(screen.queryByTestId("highlight-B-C")).toBeNull();
     expect(screen.getByText("54 / 35 / 60")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Scenario overlap" }));
-    expect(await screen.findByText(/peak-exposure book/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Structural" }));
+    expect(await screen.findByText(/Source history/)).toBeTruthy();
   });
   it("suppresses near-zero-base percent and flags model/cost gaps", async () => {
     mount();
@@ -265,7 +187,7 @@ describe("screens against frozen contracts", () => {
         {
           ...fixtures().item,
           kind: "manual_review",
-          strategy_id: "MANUAL",
+          strategy_id: "Manual BTC perp",
         },
       ],
     });
@@ -472,39 +394,24 @@ it("marks the live data region stale with a timestamp and announces kill in text
     ...fixtures().settings,
     kill_switch: true,
   });
-  mount(true);
-  await screen.findByRole("heading", { name: "Your risk desk" });
+  mount();
+  await screen.findByRole("heading", { name: "Book overview" });
   const freshness = screen.getByText(/All live figures are stale/);
   expect(freshness.textContent).toMatch(/Last verified update:/);
   expect(freshness.getAttribute("role")).toBe("status");
   expect(screen.getByRole("main").getAttribute("data-stale")).toBe("true");
   const banner = screen.getByText(
-    "Kill switch ON · approvals and paper entries blocked",
+    "Kill switch ON · approvals blocked · Gate vetoes every signal",
   );
   expect(banner.getAttribute("role")).toBe("status");
   expect((await screen.findAllByText("RED")).length).toBeGreaterThan(0);
 });
 
 it("keeps replay controls inside a closed Demo controls drawer", async () => {
-  mount(true);
-  await screen.findByRole("heading", { name: "Your risk desk" });
+  mount();
+  await screen.findByRole("heading", { name: "Book overview" });
   const summary = screen.getByText("Demo controls");
   const drawer = summary.closest("details");
   expect(drawer?.hasAttribute("open")).toBe(false);
   expect(drawer?.querySelector("button")).toBeTruthy();
-});
-
-it("places available E open premium and daily theta beside its neutral risk number", async () => {
-  const rank = fixtures().rank;
-  const e = rank.items.find((c) => c.candidate_id === "E")!;
-  e.premium_paid_usd = 700;
-  e.theta_per_day_usd = -20;
-  vi.mocked(api.rank).mockResolvedValue(rank);
-  mount();
-  await page("Preview");
-  const card = await screen.findByRole("button", { name: /candidate E/ });
-  expect(
-    within(card).getByText(/Open premium \$700; daily theta -\$20/),
-  ).toBeTruthy();
-  expect(card.querySelector(".positive,.negative")).toBeNull();
 });

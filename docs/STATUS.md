@@ -1,85 +1,23 @@
-# Guardian R3 checkpoint — 2026-12-11
+# Current state: R2 dashboard restored — 2026-12-11
 
-Home, Trade, Overlap and Activity are the only primary screens. R4 not started.
-API/risk/sim byte-unchanged from R2 (f7dfd98); no new dependency or model tuning.
+At the user's request, reverted R3's simplified four-screen presentation.
+Application source exactly matches R2 commit f7dfd98, including Trade and the
+separate Overview, Overlap, Preflight, Risk limits, Inbox, Audit, Compare and
+Settings screens. R3 remains in Git history (b1126c7,ddfff18,b1f8c51), reverted
+through a new commit rather than deleting or resetting history.
 
-- Home: one finite-fact headline, three metrics (tail loss, uncertainty interval,
-  active strategy count), named strategies with level chips and limit markers,
-  suggested actions and the most recent completed after-action result. Detailed
-  risk evidence is collapsed. Counts describe API records, not invented alerts.
-- Header: calm Paper account · Replay market disclosure with simulated/interpolated
-  price explanation; permanent kill control opens the existing reason/confirmation
-  workflow; Settings and Demo controls disclosures retain supported controls.
-  Auto stays disabled because API permission is not exposed. No browser secrets.
-- Overlap: only pairs whose two names have current replay positions. Candidates
-  and separate paper ledger excluded. Scores remain signed correlations, never
-  percentages of days. Low-confidence badges, effective n in days and expandable
-  intervals retained. No low-confidence numerical headline or highlight.
-- Structural overlap remains the API's peak-exposure book, explicitly dated and
-  filtered by names active now; it is not presented as current-tick recalculation.
-- Activity: one merged timeline of suggestions, account events and current-run
-  paper entries, sorted by the API's model timestamps. Creation/decision times are
-  shown; missing timestamps say unavailable, never invented. Ties sort stably.
-  Duplicate creation audit summaries for a visible suggestion are omitted. Routine
-  playback rows remain in collapsed Audit evidence with filter/chain verification.
-  Audit may include prior runs, while paper entries are current-run, stated on UI.
-- Shared action card retains confirmations, 409 explanations, MANUAL protection,
-  kill blocking and still-RED after_action with utilisation. Suggestions show their
-  own creation time so historical figures cannot be read as current Home metrics.
-- Candidate analysis is explicitly opened inside Trade, rather than mixed with
-  active-book Overlap. D is neutral in both directions with model-limitation text;
-  E shows API open premium and signed daily theta beside its neutral delta,
-  together with current-open-position/full-cost limitations. Missing costs and
-  small-base percentages retain explicit unavailable/suppressed states.
-- All existing claims/numeric/offline/contrast/stale/line-only guards retained.
-  Claims scan also includes shared language templates. No fabricated chart series.
+API/risk/sim and existing simulated account/ledger data were not changed by this
+rollback. No new features or model parameters introduced. Direct browser reload
+at127.0.0.1:5174 confirmed restored feature navigation and Overview.
 
-## Verification — SIMULATED
+`UV_CACHE_DIR=/tmp/guardian-uv-cache make check` PASS:261 Python tests,2 opt-in
+skips,1 existing Starlette warning in111.72s;70 frontend tests in11 files in3.50s.
+Ruff/mypy/ESLint/TypeScript/build/offline guard passed. Build942ms;
+JS494.69kB /155.83kB gzip. git diff --check clean; app/risk/sim diff from R2 empty.
+[Restoration check transcript](r2-restore-make-check.txt).
 
-Full `UV_CACHE_DIR=/tmp/guardian-uv-cache make check` PASS after the final Activity
-correction:261 Python tests,2 opt-in skips,1 existing Starlette warning in109.69s.
-81 frontend tests in12 files in2.89s. Ruff/mypy/ESLint/TypeScript/build/offline guard
-passed. Build768ms; JS499.64kB /157.08kB gzip; CSS21.85kB /6.12kB gzip.
-[Full check transcript](r3-make-check.txt). git diff --check and frozen-path diff empty.
-
-Tests first: new four-screen/Home/active-only/timeline regressions failed against
-R2. The direct browser review exposed playback noise; a failing regression then
-preceded its removal from the main timeline. R2 panel regressions remain as
-component tests using the same production components. Actual four-screen shell,
-Home-to-Activity after_action, kill-access cancellation and four-screen axe checks
-are additional integration tests; the prior shell stale/drawer tests use real App.
-Palette contrast tests remain; no full WCAG or visual regression audit claimed.
-
-Direct production preview at127.0.0.1:5174 with local R2 API and simulated database:
-- Observed paused demo tick228,2026-03-03 06:00UTC, Home RED, BTC strategy281.0%
-  of limit, loss$4989, range$4772–$5193,2 active strategies and5 open actions.
-  Values are rounded UI observations from the unchanged API, not tuned targets.
-- Overlap showed only A/MANUAL, low confidence, calm .059/stress -.033 and
-  n20/25/24 effective days. C/D/E were absent from active-book Overlap.
-- Activity main timeline showed suggestions and account events with ordinary
-  summaries; playback retained in Audit evidence. Chain verification:315 valid
-  rows at that observation; later user actions may append rows.
-- Opened Trade candidate comparison: E open premium$2720, daily theta-$84 beside
-  neutral change-$2104; D change+$4778 with static-convexity limitation. These
-  tick228 observations differ from earlier checkpoints because the tick differs.
-- Header kill control opened settings/reason workflow; no kill change or order was
-  submitted during this R3 browser review. The tests verify confirmation/cancel.
-- Console sidebar:No errors/No warnings. Four screens inspected directly, with
-  390px responsive emulation also present during console inspection. No screenshots
-  or backup video claimed; user controls were respected when browser state changed.
-
-## Commits and limits
-
-- b1126c7 — reusable guarded suggested-action card.
-- ddfff18 — four-screen product flow, E cost display, retained and new regressions.
-- Final R3 status/evidence recorded separately.
-
-No Compare computation or new endpoint: existing honest empty state is retained in
-Settings; R4 remains pre-registered and unstarted. Docker verification, Gate script
-and demo hardening remain R5. Paper what-ifs still exclude earlier paper entries.
-Current-book structural recalculation and actual-wall-clock activity timestamps
-are not provided by the existing API; UI states the source/timing it has.
-Stopped at R3; wait for user direction.
+The historical R2 checkpoint below is current again; its “R3 not started” wording
+belongs to that original checkpoint. R3 was implemented and then rolled back.
 
 ---
 

@@ -75,9 +75,8 @@ export function PreviewScreen({ replay }: { replay: Replay }) {
               <span>Modelled worst-case loss (95%) change, USD</span>
               {c.candidate_id === "E" ? (
                 <span className="muted">
-                  {c.premium_paid_usd != null && c.theta_per_day_usd != null
-                    ? `Open premium ${money(c.premium_paid_usd)}; daily theta ${money(c.theta_per_day_usd)}. Not a full-cost-adjusted risk estimate.`
-                    : "Premium and daily theta unavailable, so this is not the full cost."}
+                  Premium and daily theta unavailable, so this is not the full
+                  cost.
                 </span>
               ) : null}
               {c.model_limitation ? (
@@ -126,11 +125,8 @@ export function PreviewScreen({ replay }: { replay: Replay }) {
           </p>
         ) : null}
         <p className="muted">
-          {p.candidate_id === "E" &&
-          p.premium_paid_usd != null &&
-          p.theta_per_day_usd != null
-            ? `Open premium ${money(p.premium_paid_usd)}; daily theta ${money(p.theta_per_day_usd)}. Current open positions only; risk change is not adjusted for full cost.`
-            : "Premium and daily theta are unavailable for this candidate. No cost estimate is inserted."}
+          Premium and daily theta are unavailable from the frozen API. No cost
+          estimate is inserted.
         </p>
       </Panel>
       <Panel title="Candidate collisions">

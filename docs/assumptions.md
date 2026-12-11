@@ -644,28 +644,3 @@ RED entry veto state_red and approved-pause veto entries_paused.
   Apache license/copyright is available locally at /chart-license.txt. There is no
   claim that optional user navigation to TradingView works offline.
 - R2 adds Trade alongside the R0 screens. Four-screen consolidation is R3.
-
-## R3 four-screen product flow
-
-- Home headline uses the largest finite current utilisation and reports active
-  strategy count from current position_count. Pending count counts API proposals
-  still proposed; it is not a prediction. Older suggestions carry creation time
-  and retain their original validated facts, distinct from current Home metrics.
-- Shared action cards are used by Home and Activity so confirmation, MANUAL,
-  errors and after_action behavior stay aligned. Home retains the latest completed
-  reduction's result alongside pending suggestions so still-RED is visible.
-- Overlap filters existing API pairs to names with current replay positions.
-  This does not re-estimate correlations on a new history. Structural data is
-  still peak-exposure/as-of, explicitly stated; empirical n remains effective days.
-  A coefficient is never described as the percentage of days moving together.
-- Candidate comparisons are opt-in under Trade; they are absent from active-book
-  Overlap. API E premium/theta are current open-position fields, displayed adjacent
-  to its neutral modelled delta, not a net-of-cost improvement claim.
-- Activity sorts on existing simulated timestamps, not actual wall-clock receipt
-  order. Missing timestamps are disclosed. Suggestion creation audit duplicates
-  and routine replay-control rows stay accessible in Audit evidence; other account
-  events and current-run paper entries remain in the main timeline. This changes
-  presentation only and does not delete, rewrite or truncate persisted records.
-- Settings and Demo controls stay in the header. Risk sensitivity, detailed risk,
-  raw facts and audit-chain checks are expandable evidence; no math or model
-  defaults changed. Compare remains explicitly unavailable until R4.

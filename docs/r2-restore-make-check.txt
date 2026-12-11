@@ -20,7 +20,7 @@ WARN Ignoring non-directory workspace member: /Users/aarushkumar/Downloads/carni
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-261 passed, 2 skipped, 1 warning in 109.69s (0:01:49)
+261 passed, 2 skipped, 1 warning in 111.72s (0:01:51)
 
 > guardian-web@0.1.0 lint
 > eslint . && npm test
@@ -33,10 +33,10 @@ WARN Ignoring non-directory workspace member: /Users/aarushkumar/Downloads/carni
  RUN  v4.1.12 /Users/aarushkumar/Downloads/carni4/apps/web
 
 
- Test Files  12 passed (12)
-      Tests  81 passed (81)
-   Start at  12:54:42
-   Duration  2.89s (transform 1.20s, setup 2.21s, import 3.00s, tests 4.66s, environment 5.25s)
+ Test Files  11 passed (11)
+      Tests  70 passed (70)
+   Start at  13:04:02
+   Duration  3.50s (transform 1.53s, setup 2.20s, import 3.37s, tests 3.93s, environment 4.92s)
 
 
 > guardian-web@0.1.0 typecheck
@@ -48,11 +48,11 @@ WARN Ignoring non-directory workspace member: /Users/aarushkumar/Downloads/carni
 
 vite v6.4.6 building for production...
 transforming...
-✓ 104 modules transformed.
+✓ 102 modules transformed.
 rendering chunks...
 computing gzip size...
-dist/index.html                   0.65 kB │ gzip:   0.40 kB
-dist/assets/index-BFy0VCrg.css   21.85 kB │ gzip:   6.12 kB
-dist/assets/index-DaA6Ez_Y.js   499.64 kB │ gzip: 157.08 kB
-✓ built in 768ms
+dist/index.html                   0.65 kB │ gzip:   0.39 kB
+dist/assets/index-BnhTqBcS.css   20.65 kB │ gzip:   5.82 kB
+dist/assets/index-B9GOdNlv.js   494.69 kB │ gzip: 155.83 kB
+✓ built in 942ms
 Offline bundle check passed: no external resource/network origins; only namespace/diagnostic identifiers and chart attribution navigation allowed.

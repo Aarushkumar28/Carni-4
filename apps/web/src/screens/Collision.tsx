@@ -1,105 +1,106 @@
+import { strategyName } from "../language";
 import { useState } from "react";
 import { api } from "../api/client";
 import { useRead } from "../api/hooks";
-import {
-  Empty,
-  Failure,
-  Loading,
-  Panel,
-  PairTable,
-} from "../components/DeskUI";
-import { strategyName } from "../language";
+import { Failure, Loading, PairTable, Panel } from "../components/DeskUI";
 import { number, rho, utc } from "../format";
 import type { Replay } from "../api/types";
-import { ZERO } from "../constants";
+
 export function Collision({ replay }: { replay: Replay }) {
   const [method, setMethod] = useState<"empirical" | "structural">("empirical");
   const q = useRead(["snapshot", "collisions", replay.run_id], api.collisions);
-  const book = useRead(["desk", "portfolio"], api.portfolio);
-  if (q.isPending || book.isPending) return <Loading />;
-  if (q.error || book.error)
-    return (
-      <Failure
-        error={q.error ?? book.error}
-        retry={() => {
-          void q.refetch();
-          void book.refetch();
-        }}
-      />
-    );
-  const active = new Set(
-    book.data.strategies
-      .filter((s) => s.position_count > ZERO)
-      .map((s) => s.id),
-  );
-  const pairs = q.data[method].filter(
-    (p) => active.has(p.a) && active.has(p.b),
+  if (q.isPending) return <Loading />;
+  if (q.error)
+    return <Failure error={q.error} retry={() => void q.refetch()} />;
+  const pairs = q.data[method];
+  const featured = pairs.find(
+    (p) =>
+      p.a === "A" && p.b === "C" && p.headline_eligible && !p.low_confidence,
   );
   return (
     <>
-      <div className="actions">
-        <button
-          aria-pressed={method === "empirical"}
-          onClick={() => setMethod("empirical")}
-        >
-          Observed overlap
-        </button>
-        <button
-          aria-pressed={method === "structural"}
-          onClick={() => setMethod("structural")}
-        >
-          Scenario overlap
+      <div className="toolbar">
+        <div className="segmented" aria-label="Collision method">
+          <button
+            aria-pressed={method === "empirical"}
+            onClick={() => setMethod("empirical")}
+          >
+            Empirical
+          </button>
+          <button
+            aria-pressed={method === "structural"}
+            onClick={() => setMethod("structural")}
+          >
+            Structural
+          </button>
+        </div>
+        <button onClick={() => void q.refetch()} disabled={q.isFetching}>
+          Refresh evidence
         </button>
       </div>
-      <p>
-        Only strategies with positions in the current replay book appear here.
-        Paper ledger entries and hypothetical candidates are excluded.
+      <p className="notice">
+        Empirical measures daily active-overlap P&amp;L. Structural measures a
+        scenario-based book; the methods answer different questions.
       </p>
-      <p>
-        Move-together scores range from negative to positive; they are not a
-        percentage of days. Observed overlap measures active daily P&amp;L;
-        scenario overlap measures modelled responses to shocks.
-      </p>
-      {method === "empirical" ? (
-        <p>
-          Observation counts are effective days in calm / normal / stress
-          markets. Low-confidence pairs are never highlighted.
+      {featured ? (
+        <Panel title="Eligible measured pair">
+          <h3>
+            {strategyName("A")} ↔ {strategyName("C")}
+          </h3>
+          <p>
+            Move-together score in calm markets {rho(featured.rho_calm)} · in
+            stress {rho(featured.rho_stress)}. This is measured overlap, not a
+            claim that the correlation rises in stress.
+          </p>
+        </Panel>
+      ) : null}
+      {method === "structural" ? (
+        <p className="muted">
+          Source history:{" "}
+          {Object.entries(q.data.source_history_days)
+            .map(([r, n]) => `${r} ${number(n)} days`)
+            .join(" · ")}
+          . Peak-exposure book at {utc(q.data.structural_as_of)}. Observed-day
+          counts and intervals: N/A.
         </p>
       ) : (
-        <p>
-          Scenario overlap describes the peak-exposure book at{" "}
-          {utc(q.data.structural_as_of)}, filtered to names active now. It is
-          not a current-tick recalculation. Observed-day counts do not apply.
+        <p className="muted">
+          n is in effective days, not intraday ticks. Low-confidence pairs are
+          excluded from highlights.
         </p>
       )}
-      {pairs.length === ZERO ? (
-        <Empty>No pairs available for the currently running strategies.</Empty>
-      ) : (
-        pairs.map((p) => (
-          <Panel
-            key={`${p.a}-${p.b}`}
-            title={`${strategyName(p.a)} and ${strategyName(p.b)}`}
-          >
-            {method === "empirical" && p.low_confidence ? (
-              <p className="chip amber">Low confidence</p>
-            ) : null}
-            <p>
-              These strategies have a move-together score of {rho(p.rho_calm)}{" "}
-              in calm markets and {rho(p.rho_stress)} in stress. This describes
-              their measured relationship; it does not predict future losses.
-            </p>
-            <p>
-              {method === "empirical"
-                ? `${number(p.n_calm)} / ${number(p.n_normal)} / ${number(p.n_stress)} effective days. ${p.low_confidence ? "Too few days in a regime for a headline claim." : "Counts meet the observation minimum."}`
-                : "Structural scenario measure; observation counts and intervals unavailable."}
-            </p>
-            <details>
-              <summary>Pair evidence and intervals</summary>
-              <PairTable pairs={[p]} method={method} />
-            </details>
-          </Panel>
-        ))
-      )}
+      <Panel title="Stress correlation map">
+        <div className="heatmap">
+          {pairs.map((p) => {
+            const eligible =
+              method === "empirical" &&
+              p.headline_eligible &&
+              !p.low_confidence;
+            return (
+              <div
+                key={`${p.a}-${p.b}`}
+                className={`heat-cell ${eligible ? "eligible" : ""}`}
+                data-testid={eligible ? `highlight-${p.a}-${p.b}` : undefined}
+              >
+                <strong>
+                  {p.a} / {p.b}
+                </strong>
+                <span>{rho(p.rho_stress)}</span>
+                <small>
+                  {method === "structural"
+                    ? "Structural"
+                    : p.low_confidence
+                      ? "Low confidence"
+                      : "Eligible"}
+                </small>
+              </div>
+            );
+          })}
+        </div>
+      </Panel>
+      <Panel title="Pair evidence">
+        <PairTable pairs={pairs} method={method} />
+      </Panel>
     </>
   );
 }

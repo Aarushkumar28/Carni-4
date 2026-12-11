@@ -637,8 +637,3 @@ main[data-stale="true"] .panel {
 .trade-grid {display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:24px}
 .trade-grid>.panel {grid-column:1/-1}.trade-grid label {display:grid;gap:8px;margin:16px 0}.price-chart{width:100%;min-height:380px}
 @media(max-width:760px){.trade-grid{grid-template-columns:minmax(0,1fr)}}
-.desk-header {flex-wrap:wrap;align-items:center;gap:18px}.desk-header .brand{margin-right:auto}.paper-account summary{border:1px solid var(--line);border-radius:24px;padding:10px 16px;cursor:pointer;color:var(--muted)}
-.paper-account[open],.settings-menu[open],.demo-drawer[open]{flex-basis:100%}.settings-content {padding:20px;max-width:900px;margin:auto}.desk-layout{display:block}.desk-layout>nav{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 24px}.desk-layout>nav button{min-width:100px}
-.home-headline{padding:28px;margin-bottom:24px}.home-headline h3{font-size:clamp(22px,3vw,34px);margin:12px 0}.strategy-row{display:grid;grid-template-columns:2fr 1fr 2fr;gap:20px;align-items:center;border-top:1px solid var(--line);padding:20px 0}.strategy-row small{display:block;color:var(--muted)}
-.activity-timeline{padding:0;list-style:none}.activity-timeline>li{padding:12px 0;border-bottom:1px solid var(--line)}.review-note{display:block;margin-top:16px}.review-note input{margin-left:12px}.candidate-analysis{grid-column:1/-1}
-@media(max-width:760px){.strategy-row{grid-template-columns:1fr}.desk-header{gap:12px}.desk-layout>nav button{min-width:0;flex:1}.review-note input{margin-left:0;width:100%}}
