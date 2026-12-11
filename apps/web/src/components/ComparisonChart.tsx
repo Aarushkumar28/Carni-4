@@ -5,7 +5,7 @@ import {
   LineSeries,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { CHART, ONE } from "../constants";
+import { CHART, CHART_COLORS, ONE } from "../constants";
 
 export function ComparisonChart({
   label,
@@ -25,10 +25,15 @@ export function ComparisonChart({
       autoSize: true,
       height: CHART.height,
       layout: {
-        background: { type: ColorType.Solid, color: "#101723" },
-        textColor: "#a4b2c6",
+        background: { type: ColorType.Solid, color: CHART_COLORS.background },
+        textColor: CHART_COLORS.text,
       },
-      timeScale: { timeVisible: true },
+      grid: {
+        vertLines: { color: CHART_COLORS.grid },
+        horzLines: { color: CHART_COLORS.grid },
+      },
+      timeScale: { timeVisible: true, borderColor: CHART_COLORS.border },
+      rightPriceScale: { borderColor: CHART_COLORS.border },
     });
     for (const line of series) {
       const plot = chart.addSeries(LineSeries, {

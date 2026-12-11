@@ -18,6 +18,8 @@ In an isolated demonstration using observed Delta candles through June 14, 2026 
 
 The optional Render image serves the same browser and API from one process. A Free demo uses a fresh disposable paper account. [Hosted configuration](../README.md#disposable-render-demo)
 
+The website uses an editorial light palette, on-device serif headings, and separate paper and replay navigation groups. Charts follow the new palette and the numeric and contrast checks remain in the frontend suite.
+
 ## Archived Phase 4 checkpoint
 
 ## Phase 4 results

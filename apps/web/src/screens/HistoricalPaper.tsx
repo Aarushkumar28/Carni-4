@@ -808,7 +808,6 @@ export function PaperPortfolio() {
   if (!account.data) return <Loading />;
   const value = account.data;
   const balances = [
-    ["Account equity", value.equity],
     ["Initial paper capital", value.initial_capital],
     ["Unallocated capital", value.unallocated],
     ["Allocated principal", value.allocated_capital],
@@ -822,13 +821,19 @@ export function PaperPortfolio() {
   ] as const;
   return (
     <>
-      <section className="panel">
+      <section className="panel portfolio-balances">
         <h3>
           {value.execution_mode === "live_paper"
             ? "Live Paper Trading"
             : "Historical Paper Replay"}{" "}
           balances
         </h3>
+        <div className="risk-lead">
+          <span className="muted">Account equity</span>
+          <strong className="big-number">
+            {currency.format(value.equity)}
+          </strong>
+        </div>
         <p className="muted">
           Simulated account · {number(value.active_strategies)} active
           strategies · funding excluded

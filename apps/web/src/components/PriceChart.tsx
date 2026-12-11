@@ -7,7 +7,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { PricePoint } from "../api/types";
-import { CHART, ZERO, TIME_UNITS } from "../constants";
+import { CHART, CHART_COLORS, ZERO, TIME_UNITS } from "../constants";
 export function PriceChart({ points }: { points: PricePoint[] }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -16,13 +16,18 @@ export function PriceChart({ points }: { points: PricePoint[] }) {
       autoSize: true,
       height: CHART.height + CHART.height,
       layout: {
-        background: { type: ColorType.Solid, color: "#101723" },
-        textColor: "#a4b2c6",
+        background: { type: ColorType.Solid, color: CHART_COLORS.background },
+        textColor: CHART_COLORS.text,
       },
-      timeScale: { timeVisible: true },
+      grid: {
+        vertLines: { color: CHART_COLORS.grid },
+        horzLines: { color: CHART_COLORS.grid },
+      },
+      timeScale: { timeVisible: true, borderColor: CHART_COLORS.border },
+      rightPriceScale: { borderColor: CHART_COLORS.border },
     });
     const series = chart.addSeries(LineSeries, {
-      color: "#80e5c0",
+      color: CHART_COLORS.primary,
       pointMarkersVisible: false,
       crosshairMarkerVisible: false,
     });
@@ -37,7 +42,7 @@ export function PriceChart({ points }: { points: PricePoint[] }) {
           time: time(p),
           position: "inBar" as const,
           shape: "circle" as const,
-          color: "#edf3fc",
+          color: CHART_COLORS.marker,
         })),
     );
     chart.timeScale().fitContent();

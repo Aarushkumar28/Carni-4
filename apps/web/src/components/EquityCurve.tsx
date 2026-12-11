@@ -6,7 +6,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { EquityPoint } from "../api/marketplace";
-import { CHART } from "../constants";
+import { CHART, CHART_COLORS } from "../constants";
 
 export function EquityCurve({ points }: { points: EquityPoint[] }) {
   const host = useRef<HTMLDivElement>(null);
@@ -16,15 +16,20 @@ export function EquityCurve({ points }: { points: EquityPoint[] }) {
       autoSize: true,
       height: CHART.height,
       layout: {
-        background: { type: ColorType.Solid, color: "#101723" },
-        textColor: "#a4b2c6",
+        background: { type: ColorType.Solid, color: CHART_COLORS.background },
+        textColor: CHART_COLORS.text,
       },
       localization: {
         priceFormatter: (value: number) => equityCurrency.format(value),
       },
-      timeScale: { timeVisible: true },
+      grid: {
+        vertLines: { color: CHART_COLORS.grid },
+        horzLines: { color: CHART_COLORS.grid },
+      },
+      timeScale: { timeVisible: true, borderColor: CHART_COLORS.border },
+      rightPriceScale: { borderColor: CHART_COLORS.border },
     });
-    const series = chart.addSeries(LineSeries, { color: "#80e5c0" });
+    const series = chart.addSeries(LineSeries, { color: CHART_COLORS.primary });
     series.setData(
       points.map((p) => ({ time: p.ts as UTCTimestamp, value: p.equity })),
     );

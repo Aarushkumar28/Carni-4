@@ -15,7 +15,7 @@ import {
 } from "../api/intelligence";
 import { ComparisonChart } from "../components/ComparisonChart";
 import { Failure, Loading } from "../components/DeskUI";
-import { ONE, TIME_UNITS, ZERO } from "../constants";
+import { CHART_COLORS, ONE, TIME_UNITS, ZERO } from "../constants";
 import { number, rho, utc } from "../format";
 
 const currency = new Intl.NumberFormat("en-US", {
@@ -201,7 +201,7 @@ function PairPanel({ pair, method }: { pair: Pair; method: Method }) {
             series={[
               {
                 label: a.name,
-                color: "#79e2bd",
+                color: CHART_COLORS.primary,
                 points: pair.normalized_equity.map((p) => ({
                   ts: p.ts,
                   value: p.left,
@@ -209,7 +209,7 @@ function PairPanel({ pair, method }: { pair: Pair; method: Method }) {
               },
               {
                 label: b.name,
-                color: "#a5b7ff",
+                color: CHART_COLORS.secondary,
                 points: pair.normalized_equity.map((p) => ({
                   ts: p.ts,
                   value: p.right,
@@ -231,7 +231,7 @@ function PairPanel({ pair, method }: { pair: Pair; method: Method }) {
             series={[
               {
                 label: "Rolling correlation",
-                color: "#a5b7ff",
+                color: CHART_COLORS.secondary,
                 points: pair.rolling.map(([ts, value]) => ({ ts, value })),
               },
             ]}
@@ -467,7 +467,7 @@ export function Intelligence({ seed }: { seed?: CompareSeed }) {
           {matrix.data && (
             <>
               <p className="muted">
-                Blue indicates positive, violet negative, and neutral
+                Blue indicates positive, vermilion negative, and neutral
                 unavailable or zero. Each cell shows its aligned count. A
                 pairwise-complete matrix is descriptive and may be unsuitable as
                 a covariance input.

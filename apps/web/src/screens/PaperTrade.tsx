@@ -69,11 +69,11 @@ export function PaperRiskPanel() {
       {quote_status && <p role="status">{status[quote_status]}</p>}
       {report && (
         <>
+          <div className="risk-lead">
+            <span className="muted">Expected shortfall (95%)</span>
+            <strong className="big-number">{money(report.es95)}</strong>
+          </div>
           <dl className="market-metrics">
-            <div>
-              <dt>Expected shortfall (95%)</dt>
-              <dd>{money(report.es95)}</dd>
-            </div>
             <div>
               <dt>Bootstrap range</dt>
               <dd>
@@ -86,23 +86,26 @@ export function PaperRiskPanel() {
             </div>
           </dl>
           {account.positions.length > ZERO && (
-            <dl className="market-metrics">
-              {[
-                ...new Map(
-                  account.positions.map((p) => [
-                    p.strategy_id === "MANUAL"
-                      ? "MANUAL"
-                      : p.strategy_instance_id,
-                    p.name,
-                  ]),
-                ).entries(),
-              ].map(([id, name]) => (
-                <div key={id}>
-                  <dt>{name}</dt>
-                  <dd>{money(report.contributions[id] ?? ZERO)}</dd>
-                </div>
-              ))}
-            </dl>
+            <section className="portfolio-contributions">
+              <h4>Tail loss by strategy</h4>
+              <dl className="market-metrics">
+                {[
+                  ...new Map(
+                    account.positions.map((p) => [
+                      p.strategy_id === "MANUAL"
+                        ? "MANUAL"
+                        : p.strategy_instance_id,
+                      p.name,
+                    ]),
+                  ).entries(),
+                ].map(([id, name]) => (
+                  <div key={id}>
+                    <dt>{name}</dt>
+                    <dd>{money(report.contributions[id] ?? ZERO)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           )}
         </>
       )}
@@ -260,6 +263,7 @@ export function PaperTrade({
                 </label>
                 {quote != null && <p>Last finalized close {money(quote)}</p>}
                 <button
+                  className="primary"
                   disabled={
                     unavailable ||
                     preview.isPending ||
