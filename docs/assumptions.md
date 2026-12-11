@@ -491,3 +491,89 @@ This section supersedes the P2 bootstrap-only measurement checkpoint above.
   long_run daily result is .9956204804526394 calm / .9670470801764306 stress;
   computed checkpoint tables override reviewer prose. External model suggestions
   are reviewed, never treated as numerical evidence or unrestricted authorization.
+
+## P3 API/controller/Gate decisions (2026-12-11)
+
+P2 is frozen at `p2-complete` (`3239da22f19574ca3797b07f653a162bb10e5aae`).
+P3 changes only apps/api, tests and docs; risk/sim formulas, defaults, market and
+strategy parameters are unchanged. Claude's project chat provided and reviewed
+the P3 contract; its original linear Gate ES formula was withdrawn because the
+API may only orchestrate the existing risk evaluator.
+
+- Frozen report artifacts omit positions, CI/budget/scale details and arbitrary
+  tick previews. The adapter derives them using frozen Replay/risk functions,
+  verifies ES95 and ladder exactly against a supplied artifact, and labels output
+  api_derived. Both preset equality results are measured in p3-checkpoint.json.
+- Read records are explicit JSON projections (no executable deserialization),
+  persisted beside SQLite with a source/artifact digest and checksum. Startup
+  computes/validates all records once, then loads them on warm restart. Risk
+  contexts and statistics rebuild on demand after restart; their first request
+  can be slow. Test-injected Catalog instances may bypass startup warming.
+- One worker, one local demo user and no Delta import/network path. Management
+  endpoints are local controls, not a deployed authenticated service. WAL plus
+  BEGIN IMMEDIATE and process locks serialize proposals; read state is not a
+  distributed multiworker service. Signature authentication applies to Gate.
+- Fixed existing $50k candidate allocations only; unsupported allocation returns
+  422. D is path-dependent and carries model_limitation. Percent is suppressed
+  below base ES $500; all dollar outputs are still computed simulated values.
+- Structural output is the frozen peak-exposure book, with observed-day n/CI not
+  applicable and source-history counts. Empirical output uses frozen daily MTM
+  overlap and 30-day confidence rules. Low-confidence pairs are ineligible as
+  headlines. No new correlation calculation or sample-count rule was introduced.
+- Budget sensitivity uses the pre-registered multipliers 1/1.25/1.5/2 with existing
+  bands and dwell, measured against each 50-day long-run episode's peak-loss
+  close. It is read-only and does not modify the headline 2x replay budget.
+- Proposals are keyed by run/strategy/kind/trigger tick, superseded when newer,
+  expired at GREEN, blocked when born under kill. Reset starts a new run and
+  clears pause/what-if scope while retaining kill and audit. Prior-run proposals
+  cannot execute. Changed contracts at approval return snapshot_changed.
+- Only non-MANUAL controller reductions can produce orders. Fills are explicitly
+  simulated at the current model mark, zero fee/slippage, with idempotent client
+  ids and before/after reconciliation. Prior reductions inform after_action,
+  a separate what-if snapshot; the frozen replay tape remains unchanged.
+- Lot defaults are .001 for perps and 1 for options, configurable API assumptions,
+  not verified exchange specifications. The checkpoint/tests explicitly set
+  GUARDIAN_OPTION_LOT_STEP=.001 for the simulator's fractional BTC options.
+- Enforcement defaults suggest. Auto requires GUARDIAN_ALLOW_AUTO and a requested
+  auto mode, coverage-valid scale proposals and the preauthorization bound
+  (default 20%). Off disables automation but keeps suggestions and explicit user
+  controls. MANUAL review is never executable in any mode.
+- Gate is advisory/decision-only in **every mode**, including reduce-only signals.
+  Every response says forwarded:false and advisory:true. This replaces the
+  earlier Claude instruction to record auto entry fills, which conflicted with
+  AGENTS' reduce-only rule. Entry forwarding and real trading are not P3 scope.
+- Gate tries fixed fractions 1/.75/.5/.25/.1 using existing snapshot functions,
+  accepts the largest within strategy/total limits, or vetoes. It supports only
+  fully specified current-book instruments and BTC/ETH perps; a pass is scoped to
+  its evaluated tick and does not reserve headroom. Reduce-only is bounded by
+  remaining same-strategy exposure. Unsupported instruments fail closed.
+- Gate uses env-only HMAC secret with no default, raw-byte signing, ±300 seconds,
+  streamed 8KB limit and 30 new evaluations/minute/strategy. Canonical-body hash
+  protects idempotency conflicts; secrets/signatures/raw bodies are not logged
+  or audited. Kill vetoes even an otherwise cached pass.
+- SQLite commits state, orders, audit and events together. Audit triggers reject
+  edits/deletes and SHA-256 chains detect ordinary tampering; no external trust
+  anchor against a database administrator is claimed. Memory rolls back with a
+  failed control transaction. Pause/scale approval is serialized and repeated
+  successful approval returns the original result.
+- WS hello seq equals the resume cursor before missed events; no cursor gaps or
+  duplicate persisted events are introduced on reconnect. JSON ping (15s) is a
+  keepalive that repeats seq, not a persisted event. Slow clients are closed;
+  resume survives restart. Ticks use cached read records; configured 20 ticks/s
+  is a soft wall-time target, not a real-time guarantee.
+- The explainer is a template fallback. Only the exact facts-derived sentence is
+  accepted as optional suggested text; no LLM call or new number generation.
+
+All P2 caveats remain: extreme annualized simulated IV, low-confidence B pairs,
+small/zero ES interpretation, late RED in the demo, and no guarantee E reduces
+forward ES at every tick. No settings were chosen to rescue those outcomes.
+
+Final P3 review clarification: the approved scale reduces ES95 but does not clear
+RED. after_action exposes per-strategy usage/utilization and instantaneous level;
+A remains above its own budget in the measured first-RED action. Explanation text
+labels amounts as USD of ES95 contribution. Do not say approval “fixes” the risk.
+Health warm is true only when every current-preset context is available;
+a background worker warms contexts after a checked read-cache load. Wait for it
+before stage interaction. The make demo ready banner and CI workflow wiring are
+follow-up integration work outside the approved P3 paths. Gate separately labels
+RED entry veto state_red and approved-pause veto entries_paused.

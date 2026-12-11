@@ -1,4 +1,79 @@
-# Guardian status — final P2 checkpoint
+# Guardian status — P3 checkpoint
+
+2026-12-11. P3 implemented in apps/api, tests and docs. No edits to risk/sim
+since p2-complete (`3239da22f19574ca3797b07f653a162bb10e5aae`). P4 not started.
+The existing Claude project chat reviewed the measured evidence and reported
+“P3 is accepted” after receiving passing checks and full-size artifact equality
+results. Final checks passed; p3-complete is created on the final documentation commit.
+
+## P3 delivered
+
+- Portfolio, empirical/structural collisions, preview/rank, budget sensitivity,
+  replay controls and resumable WebSocket, intervention review/approval,
+  simulated reduce-only executor, settings/kill, authenticated advisory Gate,
+  SQLite persistence and append-only verified audit; template explainer.
+- JSON-only read cache keyed by source/artifact digest, startup equality refusal,
+  background risk-context warm-up and /health warm readiness. No live trading.
+- Tests first reproduced and fixed backwards resume seq, wrong-preset restart,
+  old-run approval, transaction memory rollback and concurrent tick reads.
+- Module commits so far: 6da2445 store, 90dda7a adapter, 13e986c atomic store,
+  c5775cc checked read cache, d3d0b48 controller, 923fb12 advisory Gate.
+  HTTP integration: 01f7081. Final documentation/tag commit follows.
+- API contracts/examples: [api.md](api.md). Full computed simulated evidence:
+  [p3-checkpoint.json](p3-checkpoint.json), including final_review_proof.
+
+## P3 measured checkpoint — SIMULATED
+
+Seed42, K3000 per stochastic source, 6007 scenarios per tick. Every ES95 and
+ladder exactly matches the frozen report: demo280/280, long_run600/600. Dedicated
+opt-in artifact pytest: 2 passed over all880 ticks. Final review make check passed
+249 tests, 2 opt-in skips, ruff/mypy and web lint/typecheck/build (latest run 110.78s pytest).
+The two skipped tests were run separately with canonical K3000 artifacts and passed.
+One existing Starlette/httpx deprecation warning remains.
+
+| Checkpoint | Computed outcome |
+|---|---|
+| First RED | tick100, 2026-01-30 06:00 UTC, ES95 $4331.690816 |
+| Proposal | A scale0.6478270223; ES95 contribution $2008.555364 / $1066.474728 budget |
+| Approval | two option buy reductions, .176 each from .5 to .324; reduce-only/reconciled |
+| Repeat approve | 200 Idempotent-Replay:true, same orders |
+| After-action what-if | ES95 $3624.679328, still RED; A utilization122.0417%, RED |
+| Frozen stream | unchanged by fills/after_action |
+| Gate tick0 buy BTC-PERP A | .001 pass .001; .25 scale .062; 2 veto0 no_headroom |
+| Gate safety | RED veto state_red; kill veto kill_switch; advisory:true, forwarded:false |
+| Audit | original checkpoint125 rows valid, valid again after restart; two orders retained |
+| Long A/C | rho calm .995620480453, stress .967047080176; n54/35/60 days, CIs in JSON |
+
+Local timings: derive/verify25.52s demo +55.52s long; checked cache save+fresh
+load .130s/.254s; cached portfolio mean .97ms; Gate pass84.6ms, scale323.5ms,
+veto417.9ms. Stream requested20 ticks/s, observed18.59/s for20 ticks with zero
+repricing calls (throwing stub enforced). Entire measured checkpoint97.34s.
+These are observed timings, not fixed acceptance figures or real-time guarantees.
+
+## Retained limits and handoff
+
+- Approval reduces risk but does not clear RED; show before/after and per-strategy
+  utilization, and say another action may be needed. No model/solver change.
+- RED is late relative to Jan26 loss; no prediction claim. All P2 caveats below
+  remain, including extreme IV, low-confidence B pairs and conditional E benefit.
+- Management API is local, single-user/single-worker. Gate has HMAC; it never
+  forwards or creates orders, even in auto. MANUAL is never reduced.
+- Context warm-up is background work after a checked cache load; wait for
+  /health warm:true before demo clicks. Wiring make demo's ready banner requires
+  a later infra/Makefile integration pass; those files are outside P3 scope.
+- P4 brief and known contract gaps preserved in [P4_HANDOFF.md](P4_HANDOFF.md);
+  not started.
+- P7: wire make demo readiness to /health warm:true and the opt-in880-tick acceptance command into nightly/release CI. Existing
+  workflow YAML was outside this phase's allowed paths and is unchanged.
+- P6 pre-registration from review: an offline with/without Guardian comparison
+  approves scale proposals at trigger ticks and carries each scale until GREEN;
+  compute/cache both series using existing functions before making any claim.
+  This is a future task, not an endpoint or measured result in P3.
+- Stop at P3 checkpoint and wait for user direction; do not start P4 automatically.
+
+---
+
+# Historical P2 checkpoint (retained)
 
 2026-12-11. Implementation commit `c63104e`; final documentation/tag commit follows.
 Tag `p2-complete` is created after final review. P1.1 remains unchanged.
@@ -28,7 +103,7 @@ Tag `p2-complete` is created after final review. P1.1 remains unchanged.
 - Existing legacy scripts/run_replay.py contains stale measurement metadata; it was
   outside simulator-only scope. Use the canonical package CLI below. Fix wrapper in
   a separately authorized integration pass; do not present its old baseline label.
-- P3 has NOT started. Stop at requested checkpoint pending user direction.
+- At this historical P2 checkpoint P3 had not started; see current P3 status above.
 
 ## Commands
 
