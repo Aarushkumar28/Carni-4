@@ -47,3 +47,17 @@ application. There are no production demo figures.
 - Scope apps/web means the phase record and assumptions live here; historical
   root docs remain unchanged. CI automatically runs web tests through npm run lint
   called by existing make check. No API/infra/Makefile changes needed.
+
+
+## P4 review clarification
+
+All candidate deltas use neutral presentation; ordering is by modelled change,
+not a recommendation. D estimates are unreliable either way under the static
+engine; E lacks full cost data and says so next to its figure. No backend data
+has changed. Stale status covers all live figures, with actual receipt UTC distinct
+from simulated market as_of. Queries must refresh after resumed data before the
+stale state clears. A run change in hello drops old history. Claims and offline
+asset guards are regression checks, not universal language/security proofs.
+Production console had no errors/warnings after the icon fix;2 verbose timing
+notices remain. Palette contrast measured, no full WCAG audit. Future Compare
+policy variants must be resolved and pre-registered before any new measurement.

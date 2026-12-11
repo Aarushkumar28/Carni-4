@@ -1,4 +1,4 @@
-# P4 checkpoint — in progress
+# P4 checkpoint — reviewed
 
 API, risk and sim remain frozen at p3-complete. Implementation lives in apps/web.
 This directory records computed evidence and the browser walkthrough; no recorded
@@ -11,5 +11,6 @@ controls/accessibility state. No claim of a 16-screenshot set is made.
 
 Claude's existing project chat supplied the preserved P4 requirements. Its send
 button is currently disabled by the usage limit (UI says reset 10:20 AM).
-Final review cannot be claimed until the checkpoint is actually sent and a reply
-read. The pending review message is preserved alongside this record.
+That initial block was resolved: the draft was posted and Claude reviewed it.
+The reviewed fixes and final acceptance are recorded in P4_REVIEW.md; the old
+pending draft is preserved as historical evidence.

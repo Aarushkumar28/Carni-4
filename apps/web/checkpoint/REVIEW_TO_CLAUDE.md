@@ -1,8 +1,8 @@
-# Pending P4 review
+# Historical P4 review draft
 
 Attempted in the existing Claude project chat on2026-12-11. Return produced:
 “You are out of free messages until10:20 AM.” The draft was not posted and no P4
-review response was received. Resume the same chat after availability returns.
+review response was received. It was later posted at10:21 and reviewed. See P4_REVIEW.md for the final accepted disposition.
 
 P4 is implemented from the preserved brief; API/risk/sim frozen, diff empty.
 Only apps/web changed. Separate commits7f0f51e transport and2fb5510 screens.

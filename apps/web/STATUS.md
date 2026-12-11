@@ -1,9 +1,8 @@
 # Guardian P4 checkpoint
 
-2026-12-11. P4 implemented and locally verified. **Claude review pending** because
-its existing browser chat rejected the checkpoint submission with “You are out of
-free messages until 10:20 AM.” No acceptance or completed review is claimed.
-Stopped at the user's requested P4 checkpoint; P5/P6/P7 not started.
+2026-12-11. **P4 reviewed and accepted by Claude** in the existing browser chat.
+Final disposition at10:36: no remaining frontend-only blocker. Review fixes and
+checks are recorded below. Local tag `p4-complete` records the reviewed checkpoint. Stopped at reviewed P4; no integration/API/Compare phase started.
 
 Scope was strictly apps/web. API, risk and sim are byte-unchanged from
 p3-complete (`58ec101`). No market/strategy parameter or risk formula changed.
@@ -34,7 +33,7 @@ approved P4 scope.
 
 ## Tests / build
 
-Final full `UV_CACHE_DIR=/tmp/guardian-uv-cache make check`: **passed**.
+Initial P4 full `UV_CACHE_DIR=/tmp/guardian-uv-cache make check`: **passed**.
 Python249 passed,2 opt-in skips, one existing Starlette warning,104.82s.
 Frontend43 tests in5 files passed,2.22s; ESLint, strict TypeScript, Vite passed.
 JS303.43kB /93.13kB gzip; CSS19.55kB /5.50kB gzip; build579ms.
@@ -83,14 +82,36 @@ The root deployment/infra uses its existing web proxy configuration; the direct
 browser walkthrough used the Vite loopback /api proxy with WebSocket forwarding.
 Deployment end-to-end verification is P7, outside this phase. Local servers were
 left running for review: frontend127.0.0.1:5173, frozenAPI127.0.0.1:8000, dedicated
-simulated DB /tmp/guardian-p4/desk.db. Active long_run is paused; kill remains ON.
+simulated DB /tmp/guardian-p4/desk.db. During the initial walkthrough long_run was paused with kill ON. The reviewed
+production walkthrough cleared kill through confirmation, replayed and paused at100;
+these are observations, not a promise about subsequent user-controlled state.
+
+## Reviewed fix pass
+
+[Review and disposition](checkpoint/P4_REVIEW.md): neutral candidate estimates,
+D/E caveats beside figures, stale receipt timestamp/reconnect run reset, claims
+wording guard, offline emitted-asset guard and local favicon404 fix. Palette
+contrast measured; no full WCAG audit. Production console: no errors or warnings,
+with2 verbose performance notices disclosed. API/risk/sim remain byte-unchanged.
+
+Final `UV_CACHE_DIR=/tmp/guardian-uv-cache make check`: **passed**.
+Python249 passed,2 opt-in skips, one existing Starlette warning in109.11s.
+Frontend60 tests in8 files passed in2.61s; Ruff, mypy, ESLint, TypeScript,
+production build and external-origin guard passed. JS304.70kB /93.50kB gzip;
+CSS19.80kB /5.58kB gzip; build561ms. No review dependency added.
+[Final check transcript](checkpoint/reviewed-make-check.txt). Initial measurements
+above are historical. Frozen-path diff and `git diff --check` are empty.
 
 ## Commits and review handoff
 
 - 7f0f51e — typed client, resumable stream, test tooling.
 - 2fb5510 — screens, safety/error states, component/accessibility/numeric tests.
-- Final docs/evidence commit follows.
+- 05f3c65 — initial P4 checkpoint docs.
+- c0041cb — neutral candidate estimates, freshness/run recovery and review tests.
+- 6811f9e — offline build guard and local favicon.
+- Reviewed docs/evidence are committed at the p4-complete tag.
 
-[Pending Claude review](checkpoint/REVIEW_TO_CLAUDE.md) is preserved. A draft also
-remains in the existing Claude chat after the rejected submission. No p4-complete
-acceptance tag was created; stop and wait for user direction/reviewer availability.
+The [historical review draft](checkpoint/REVIEW_TO_CLAUDE.md) is retained; it was
+subsequently posted and reviewed. [Final review](checkpoint/P4_REVIEW.md) records
+acceptance and open integration tasks. p4-complete is a frontend checkpoint;
+Docker/nginx, E costs, Compare and the Gate terminal script remain unstarted.
