@@ -4,14 +4,14 @@ export function money(n: number | null | undefined): string {
     ? new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: "USD",
-        maximumFractionDigits: 2,
+        maximumFractionDigits: 0,
       }).format(n)
     : "Unavailable";
 }
 export function percent(n: number): string {
   return Number.isFinite(n)
     ? `${(n * PERCENT).toFixed(1)}%`
-    : "No allocated budget";
+    : "No allocated risk limit";
 }
 export function number(n: number | null | undefined): string {
   return n == null || !Number.isFinite(n)

@@ -30,8 +30,8 @@ export const SCREENS: ScreenDefinition[] = [
   },
   {
     id: "collision",
-    label: "Collision",
-    title: "Collision map",
+    label: "Overlap",
+    title: "Strategy overlap",
     description:
       "Pairwise overlap in calm and stressed markets, with the dominant shared factor.",
     emptyTitle: "No collisions to show",
@@ -40,21 +40,22 @@ export const SCREENS: ScreenDefinition[] = [
   },
   {
     id: "preview",
-    label: "Preview",
-    title: "Counterfactual preview",
+    label: "Preflight",
+    title: "Candidate preflight",
     description:
-      "Computed changes in ES95, candidate overlap and dated shock loss.",
+      "Computed changes in worst-case loss (95%), candidate overlap and dated shock loss.",
     emptyTitle: "No candidate selected",
     emptyBody:
       "Pick a candidate strategy and allocation to compare ES before and after.",
   },
   {
     id: "budget",
-    label: "Budget",
-    title: "Risk budgets",
-    description: "Budget share versus usage for every strategy on the account.",
+    label: "Risk limits",
+    title: "Risk limits",
+    description:
+      "Risk limit share versus usage for every strategy on the account.",
     emptyTitle: "No budgets allocated",
-    emptyBody: "Budget and usage come from the frozen risk engine.",
+    emptyBody: "Risk limit and usage come from the frozen risk engine.",
   },
   {
     id: "inbox",

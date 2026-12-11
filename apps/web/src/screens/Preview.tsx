@@ -72,7 +72,7 @@ export function PreviewScreen({ replay }: { replay: Replay }) {
                   {money(c.delta_usd)}
                 </span>
               </strong>
-              <span>Modelled ES95 change, USD</span>
+              <span>Modelled worst-case loss (95%) change, USD</span>
               {c.candidate_id === "E" ? (
                 <span className="muted">
                   Premium and daily theta unavailable, so this is not the full
@@ -95,11 +95,11 @@ export function PreviewScreen({ replay }: { replay: Replay }) {
       <Panel title={`Candidate ${p.candidate_id} · tick ${replay.tick_index}`}>
         <div className="metrics">
           <div>
-            <p>ES95 before</p>
+            <p>worst-case loss (95%) before</p>
             <strong>{money(p.es_before)}</strong>
           </div>
           <div>
-            <p>ES95 after</p>
+            <p>worst-case loss (95%) after</p>
             <strong>{money(p.es_after)}</strong>
           </div>
           <div>

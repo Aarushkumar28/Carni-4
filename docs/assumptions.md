@@ -577,3 +577,24 @@ a background worker warms contexts after a checked read-cache load. Wait for it
 before stage interaction. The make demo ready banner and CI workflow wiring are
 follow-up integration work outside the approved P3 paths. Gate separately labels
 RED entry veto state_red and approved-pause veto entries_paused.
+
+## R0 product orientation — 2026-12-11
+
+- Strategy names are demo configuration in apps/web/src/language.ts, not verified
+  exchange/source attribution. A/B/C/D/E/MANUAL identifiers remain API keys.
+- The frozen replay captures four interpolated market states per day, six hours
+  apart. market_state interpolates spot in log space between daily closes and IV
+  linearly. There is no independently generated finer path or OHLC history.
+- Future Trade chart is a line only, captioned “Model-generated, interpolated
+  between daily values”; markers belong on daily points only. No OHLC is inferred.
+  Prices API and Trade implementation remain R1/R2 work.
+- Main money displays round to whole USD, while underlying API values are intact.
+  Correlation remains a signed score; it is not a frequency or percent of days.
+- Action summaries accept only finite numeric facts; missing facts yield an
+  explicit unavailable message. Audit summaries use event-type templates and keep
+  raw payloads behind Technical details. Technical detail sections retain original
+  API data for inspection. Unknown events use a generic recorded-activity sentence.
+- Risk bars use the reported level, retain over-limit percentages, and show a
+  visible limit marker. Missing levels remain neutral rather than implying GREEN.
+- R0 retains existing screen structure; the four-screen composition is R3. Replay
+  controls now live in the closed Demo controls disclosure. No R1 endpoint exists.

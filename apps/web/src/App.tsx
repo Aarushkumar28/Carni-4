@@ -72,11 +72,14 @@ function Desk() {
           : "not yet received"}
         .
       </p>
-      <ReplayBar
-        key={replay.data.run_id}
-        replay={replay.data}
-        history={history}
-      />
+      <details className="demo-drawer">
+        <summary>Demo controls</summary>
+        <ReplayBar
+          key={replay.data.run_id}
+          replay={replay.data}
+          history={history}
+        />
+      </details>
       <div className="desk-layout">
         <nav aria-label="Primary">
           {SCREENS.map((s) => (

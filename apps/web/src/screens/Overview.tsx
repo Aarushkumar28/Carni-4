@@ -1,20 +1,24 @@
+import { strategyName } from "../language";
 import { api } from "../api/client";
 import { useRead } from "../api/hooks";
 import type { Tick } from "../api/types";
-import { CHART, ONE, PERCENT, ZERO } from "../constants";
-import { money, number, percent, utc } from "../format";
+import { CHART, ONE, ZERO } from "../constants";
+import { money, number, utc } from "../format";
 import {
   Empty,
   Failure,
   LevelChip,
   Loading,
   Panel,
+  UsageBar,
 } from "../components/DeskUI";
 
 function HistoryChart({ history }: { history: Tick[] }) {
   if (history.length < ONE)
     return (
-      <Empty>Play or seek the replay to collect observed ES95 ticks.</Empty>
+      <Empty>
+        Play or seek the replay to collect observed worst-case loss (95%) ticks.
+      </Empty>
     );
   const low = Math.min(...history.map((t) => t.es95)),
     high = Math.max(...history.map((t) => t.es95));
@@ -42,7 +46,7 @@ function HistoryChart({ history }: { history: Tick[] }) {
       </div>
       <svg
         role="img"
-        aria-label="Observed ES95 in USD with ladder transitions"
+        aria-label="Observed worst-case loss (95%) in USD with ladder transitions"
         viewBox={`0 0 ${CHART.width} ${CHART.height}`}
         className="history-chart"
       >
@@ -96,7 +100,7 @@ export function Overview({ history }: { history: Tick[] }) {
   return (
     <>
       <div className="metrics">
-        <Panel title="Portfolio ES95">
+        <Panel title="Portfolio worst-case loss (95%)">
           <div className="big-number">{money(p.book.es95)}</div>
           <p>Expected loss in the worst tail · USD</p>
           <div className="actions">
@@ -135,18 +139,20 @@ export function Overview({ history }: { history: Tick[] }) {
       ))}
       <Panel
         title="Strategy risk"
-        aside={<span className="muted">ES95 contribution, USD</span>}
+        aside={
+          <span className="muted">worst-case loss (95%) contribution, USD</span>
+        }
       >
         <div className="table-wrap">
           <table>
             <caption className="sr-only">
-              ES95 contribution, USD and live positions
+              worst-case loss (95%) contribution, USD and live positions
             </caption>
             <thead>
               <tr>
                 <th>Strategy</th>
                 <th>Level</th>
-                <th>Used / budget, USD</th>
+                <th>Used / risk limit, USD</th>
                 <th>Utilisation</th>
                 <th>Positions</th>
                 <th>Gross notional</th>
@@ -156,7 +162,7 @@ export function Overview({ history }: { history: Tick[] }) {
               {p.strategies.map((s) => (
                 <tr key={s.id}>
                   <th scope="row">
-                    {s.label}
+                    {strategyName(s.id)}
                     {s.is_manual ? (
                       <small className="accent">Suggest-only</small>
                     ) : null}
@@ -168,12 +174,11 @@ export function Overview({ history }: { history: Tick[] }) {
                     {money(s.used)} / {money(s.budget)}
                   </td>
                   <td>
-                    <progress
-                      aria-label={`${s.id} budget utilisation`}
-                      value={s.utilisation * PERCENT}
-                      max={PERCENT}
+                    <UsageBar
+                      id={s.id}
+                      utilisation={s.utilisation}
+                      level={s.level ?? p.ladder_level}
                     />
-                    <small>{percent(s.utilisation)}</small>
                   </td>
                   <td>{number(s.position_count)}</td>
                   <td>{money(s.gross_notional)}</td>

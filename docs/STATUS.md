@@ -1,3 +1,35 @@
+# Guardian R0 checkpoint — 2026-12-11
+
+R0 frontend orientation completed; checks recorded below. R1 is not started.
+The order-rule amendment is commit 656a054; frontend and documentation follow
+in a separate commit. Risk and sim byte-unchanged from p4-complete.
+
+- Finite-fact action templates, plain audit summaries, whole-dollar main money,
+  strategy name configuration and vocabulary updates.
+- Level-coloured utilisation bars with visible limit marker and actual over-limit
+  usage; no green display for a RED strategy. Missing levels are neutral.
+- Replay controls moved into a closed, keyboard-accessible Demo controls disclosure.
+- Existing confirmation, MANUAL protection, low-confidence, D/E caveats, stale-data,
+  claims/numeric/offline guards and accessibility tests retained.
+- Price finding: six-hour captured states, interpolated between daily values;
+  no finer independent path or real OHLC. Future Trade line must carry the exact
+  model-generated/interpolation caption and daily-point markers only.
+- API gaps: no /prices, /preflight, /strategies or Gate decision list; E costs still
+  unavailable. These remain R1. No paper ledger or entry execution added in R0.
+
+Full `UV_CACHE_DIR=/tmp/guardian-uv-cache make check` PASS: Python249 passed,
+2 opt-in skips,1 existing Starlette warning in115.02s; frontend64 tests in9 files
+in3.07s; Ruff/mypy/ESLint/TypeScript/build/offline guard passed. Build968ms;
+JS306.72kB /94.18kB gzip; CSS20.33kB /5.73kB gzip. No dependency added.
+Tests first: new regression suite failed on the absent language/usage helpers,
+then passed after implementation; existing component tests updated for display
+labels, preserving safety/confirmation assertions. Drawer regression added.
+The rule commit is checked separately from a git-archive snapshot. Final commit
+verification results are reported in the checkpoint response. Historical P3 status
+below was superseded by the accepted P4 record in apps/web/STATUS.md.
+
+---
+
 # Guardian status — P3 checkpoint
 
 2026-12-11. P3 implemented in apps/api, tests and docs. No edits to risk/sim

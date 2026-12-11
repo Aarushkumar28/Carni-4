@@ -1,3 +1,4 @@
+import { auditSentence } from "../language";
 import { useState } from "react";
 import { api } from "../api/client";
 import { useAction, useRead } from "../api/hooks";
@@ -93,13 +94,13 @@ export function Audit() {
                         {number(row.id)}
                         <small>{utc(row.ts)}</small>
                       </th>
-                      <td>{row.type}</td>
+                      <td>{auditSentence(row)}</td>
                       <td>
                         {row.actor} · {number(row.tick_index)}
                       </td>
                       <td>
                         <details>
-                          <summary>{row.rule_id}</summary>
+                          <summary>Technical details</summary>
                           <pre>
                             {JSON.stringify(row.payload, null, ONE + ONE)}
                           </pre>

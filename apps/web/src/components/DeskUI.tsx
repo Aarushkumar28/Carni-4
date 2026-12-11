@@ -1,3 +1,4 @@
+import { strategyName } from "../language";
 import { useEffect, useRef, type ReactNode } from "react";
 import { errorText } from "../api/client";
 import type { Level, Pair, Usage } from "../api/types";
@@ -57,6 +58,36 @@ export function ActionError({ error }: { error: unknown }) {
     </p>
   ) : null;
 }
+export function UsageBar({
+  id,
+  utilisation,
+  level,
+}: {
+  id: string;
+  utilisation: number;
+  level: string;
+}) {
+  const value = Number.isFinite(utilisation)
+    ? Math.max(ZERO, utilisation * PERCENT)
+    : ZERO;
+  const maximum = Math.max(PERCENT + PERCENT, value);
+  return (
+    <div className="usage-meter">
+      <div
+        role="progressbar"
+        aria-label={`${id} risk limit usage`}
+        aria-valuemin={ZERO}
+        aria-valuemax={maximum}
+        aria-valuenow={value}
+        className={`usage-track usage-${level}`}
+      >
+        <span style={{ width: `${(value / maximum) * PERCENT}%` }} />
+        <i style={{ left: `${(PERCENT / maximum) * PERCENT}%` }}>Limit</i>
+      </div>
+      <small>{percent(utilisation)} of limit</small>
+    </div>
+  );
+}
 export function UsageTable({
   items,
   levels = true,
@@ -68,13 +99,13 @@ export function UsageTable({
     <div className="table-wrap">
       <table>
         <caption className="sr-only">
-          ES95 contribution, USD by strategy
+          worst-case loss (95%) contribution, USD by strategy
         </caption>
         <thead>
           <tr>
             <th>Strategy</th>
             <th>Used, USD</th>
-            <th>Budget, USD</th>
+            <th>Risk limit, USD</th>
             <th>Utilisation</th>
             {levels ? <th>Level</th> : null}
           </tr>
@@ -82,17 +113,16 @@ export function UsageTable({
         <tbody>
           {items.map((s) => (
             <tr key={s.id}>
-              <th scope="row">{s.id}</th>
+              <th scope="row">{strategyName(s.id)}</th>
               <td>{money(s.used)}</td>
               <td>{money(s.budget)}</td>
               <td>
                 <div className="usage">
-                  <progress
-                    aria-label={`${s.id} budget utilisation`}
-                    value={s.utilisation * PERCENT}
-                    max={PERCENT}
+                  <UsageBar
+                    id={s.id}
+                    utilisation={s.utilisation}
+                    level={s.level ?? "unknown"}
                   />
-                  <span>{percent(s.utilisation)}</span>
                 </div>
               </td>
               {levels ? (
@@ -126,8 +156,8 @@ export function PairTable({
         <thead>
           <tr>
             <th>Pair</th>
-            <th>Calm ρ / interval</th>
-            <th>Stress ρ / interval</th>
+            <th>Move-together score, calm / interval</th>
+            <th>Move-together score, stress / interval</th>
             <th>Jump / interval</th>
             <th>n calm / normal / stress</th>
             <th>Confidence</th>

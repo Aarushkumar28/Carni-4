@@ -81,7 +81,18 @@ beforeEach(() => {
 });
 async function page(name: string) {
   await screen.findByRole("heading", { name: "Book overview" });
-  fireEvent.click(screen.getByRole("button", { name }));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name:
+        (
+          {
+            Collision: "Overlap",
+            Preview: "Preflight",
+            Budget: "Risk limits",
+          } as Record<string, string>
+        )[name] ?? name,
+    }),
+  );
 }
 describe("screens against frozen contracts", () => {
   it("waits for readiness without stale figures", async () => {
@@ -99,16 +110,16 @@ describe("screens against frozen contracts", () => {
   it("shows contribution units, coverage and manual protections", async () => {
     mount();
     await screen.findByRole("heading", { name: "Book overview" });
-    expect(await screen.findByText("MANUAL")).toBeTruthy();
+    expect(await screen.findByText("Manual BTC perp")).toBeTruthy();
     expect(screen.getByText("Suggest-only")).toBeTruthy();
     expect(
-      screen.getAllByText(/ES95 contribution, USD/).length,
+      screen.getAllByText(/worst-case loss \(95%\) contribution, USD/).length,
     ).toBeGreaterThan(0);
   });
   it("excludes low-confidence pairs from highlights", async () => {
     mount();
     await page("Collision");
-    await screen.findByText("A ↔ C");
+    await screen.findByText("BTC daily strangle ↔ BTC option seller");
     expect(screen.getAllByText("Low confidence").length).toBeGreaterThan(0);
     expect(screen.queryByTestId("highlight-B-C")).toBeNull();
     expect(screen.getByText("54 / 35 / 60")).toBeTruthy();
@@ -128,7 +139,9 @@ describe("screens against frozen contracts", () => {
     mount();
     await page("Inbox");
     fireEvent.click(
-      await screen.findByRole("button", { name: "Approve A scale" }),
+      await screen.findByRole("button", {
+        name: "Approve BTC daily strangle Review size reduction",
+      }),
     );
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/never touches the exchange/)).toBeTruthy();
@@ -140,9 +153,11 @@ describe("screens against frozen contracts", () => {
     );
     await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1));
     expect(
-      await screen.findByText(/Risk reduced; further proposals may follow/),
+      await screen.findByText(
+        /Risk reduced; further suggested actions may follow/,
+      ),
     ).toBeTruthy();
-    expect(screen.getByText("122.0%")).toBeTruthy();
+    expect(screen.getByText("122.0% of limit")).toBeTruthy();
   });
   it.each(["kill_switch", "invalid_state", "already_executed"])(
     "explains %s",
@@ -151,7 +166,9 @@ describe("screens against frozen contracts", () => {
       mount();
       await page("Inbox");
       fireEvent.click(
-        await screen.findByRole("button", { name: "Approve A scale" }),
+        await screen.findByRole("button", {
+          name: "Approve BTC daily strangle Review size reduction",
+        }),
       );
       fireEvent.click(
         screen.getByRole("button", { name: "Confirm simulated reduction" }),
@@ -167,7 +184,11 @@ describe("screens against frozen contracts", () => {
     vi.mocked(api.interventions).mockResolvedValue({
       simulated: true,
       items: [
-        { ...fixtures().item, kind: "manual_review", strategy_id: "MANUAL" },
+        {
+          ...fixtures().item,
+          kind: "manual_review",
+          strategy_id: "Manual BTC perp",
+        },
       ],
     });
     mount();
@@ -183,7 +204,7 @@ describe("screens against frozen contracts", () => {
     mount();
     await page("Budget");
     expect(
-      await screen.findByText(/Lead time depends on the budget/),
+      await screen.findByText(/Lead time depends on the risk limit/),
     ).toBeTruthy();
     expect(await screen.findByText(/78.*after/)).toBeTruthy();
   });
@@ -313,7 +334,9 @@ it("cancels approval with Escape without executing", async () => {
   mount();
   await page("Inbox");
   await user.click(
-    await screen.findByRole("button", { name: "Approve A scale" }),
+    await screen.findByRole("button", {
+      name: "Approve BTC daily strangle Review size reduction",
+    }),
   );
   expect(screen.getByRole("dialog")).toBeTruthy();
   await user.keyboard("{Escape}");
@@ -382,4 +405,13 @@ it("marks the live data region stale with a timestamp and announces kill in text
   );
   expect(banner.getAttribute("role")).toBe("status");
   expect((await screen.findAllByText("RED")).length).toBeGreaterThan(0);
+});
+
+it("keeps replay controls inside a closed Demo controls drawer", async () => {
+  mount();
+  await screen.findByRole("heading", { name: "Book overview" });
+  const summary = screen.getByText("Demo controls");
+  const drawer = summary.closest("details");
+  expect(drawer?.hasAttribute("open")).toBe(false);
+  expect(drawer?.querySelector("button")).toBeTruthy();
 });

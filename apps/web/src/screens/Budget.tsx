@@ -20,7 +20,7 @@ export function BudgetScreen({ replay }: { replay: Replay }) {
     paused,
   );
   if (!paused)
-    return <Empty>Pause replay to inspect risk budgets at one tick.</Empty>;
+    return <Empty>Pause replay to inspect risk limits at one tick.</Empty>;
   if (q.isPending) return <Loading />;
   if (q.error)
     return <Failure error={q.error} retry={() => void q.refetch()} />;
@@ -28,25 +28,27 @@ export function BudgetScreen({ replay }: { replay: Replay }) {
     <>
       <div className="toolbar">
         <label>
-          Budget multiplier
+          Risk limit multiplier
           <select
             value={multiplier}
             onChange={(e) => setMultiplier(Number(e.target.value))}
           >
             {MULTIPLIERS.map((n) => (
               <option key={n} value={n}>
-                {n} × initial ES95
+                {n} × initial worst-case loss (95%)
               </option>
             ))}
           </select>
         </label>
-        <strong>Total ES95 budget {money(q.data.total_budget)}</strong>
+        <strong>
+          Total worst-case loss (95%) risk limit {money(q.data.total_budget)}
+        </strong>
       </div>
       <p className="notice">
-        Lead time depends on the budget you set; not a prediction. This
+        Lead time depends on the risk limit you set; not a prediction. This
         read-only sensitivity does not change the frozen replay.
       </p>
-      <Panel title="Strategy budget usage">
+      <Panel title="Strategy risk limit usage">
         <UsageTable items={q.data.strategies} levels={false} />
       </Panel>
       <Panel title="Episode lead times">

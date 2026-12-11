@@ -629,3 +629,8 @@ footer {
 main[data-stale="true"] .panel {
   border-style: dashed;
 }
+.usage-track {position:relative;height:12px;background:#202b3c;margin:20px 0 6px;min-width:130px}
+.usage-track>span {display:block;height:100%;background:#a4b2c6;border-radius:6px}
+.usage-red>span {background:#ffb0ba}.usage-amber>span {background:#ffda8b}.usage-green>span {background:#9cf0cb}
+.usage-track i {position:absolute;top:-18px;border-left:3px solid #edf3fc;height:32px;font-size:11px;font-style:normal;padding-left:4px}
+.demo-drawer {margin:16px 0}.demo-drawer>summary {cursor:pointer;padding:12px}

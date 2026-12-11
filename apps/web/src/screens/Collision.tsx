@@ -1,3 +1,4 @@
+import { strategyName } from "../language";
 import { useState } from "react";
 import { api } from "../api/client";
 import { useRead } from "../api/hooks";
@@ -43,11 +44,13 @@ export function Collision({ replay }: { replay: Replay }) {
       </p>
       {featured ? (
         <Panel title="Eligible measured pair">
-          <h3>A ↔ C</h3>
+          <h3>
+            {strategyName("A")} ↔ {strategyName("C")}
+          </h3>
           <p>
-            Calm ρ {rho(featured.rho_calm)} · stress ρ{" "}
-            {rho(featured.rho_stress)}. This is measured overlap, not a claim
-            that the correlation rises in stress.
+            Move-together score in calm markets {rho(featured.rho_calm)} · in
+            stress {rho(featured.rho_stress)}. This is measured overlap, not a
+            claim that the correlation rises in stress.
           </p>
         </Panel>
       ) : null}

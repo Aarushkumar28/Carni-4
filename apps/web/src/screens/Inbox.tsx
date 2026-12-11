@@ -1,3 +1,4 @@
+import { actionName, actionSentence, strategyName } from "../language";
 import { useState } from "react";
 import { api } from "../api/client";
 import { useAction, useRead } from "../api/hooks";
@@ -55,12 +56,12 @@ export function Inbox({ kill }: { kill: boolean }) {
       </div>
       <ActionError error={action.error} />
       {isEmpty(items) ? (
-        <Empty>Inbox is clear. No proposals in this run.</Empty>
+        <Empty>Inbox is clear. No suggested actions in this run.</Empty>
       ) : null}
       {items.map((p) => (
         <Panel
           key={p.id}
-          title={`${p.strategy_id} · ${p.kind}`}
+          title={`${strategyName(p.strategy_id)} · ${actionName(p.kind, p.facts)}`}
           aside={<span className="chip">{p.status}</span>}
         >
           <div className="actions">
@@ -70,7 +71,7 @@ export function Inbox({ kill }: { kill: boolean }) {
               Triggered at tick {number(p.tick_index)}
             </span>
           </div>
-          <p>{p.explanation}</p>
+          <p>{actionSentence(p)}</p>
           <details>
             <summary>Structured facts</summary>
             <pre>{JSON.stringify(p.facts, null, ONE + ONE)}</pre>
@@ -84,7 +85,7 @@ export function Inbox({ kill }: { kill: boolean }) {
                 <button
                   className="primary"
                   disabled={kill || action.isPending}
-                  aria-label={`Approve ${p.strategy_id} ${p.kind}`}
+                  aria-label={`Approve ${strategyName(p.strategy_id)} ${actionName(p.kind, p.facts)}`}
                   onClick={() => setConfirm(p)}
                 >
                   Approve
@@ -94,7 +95,7 @@ export function Inbox({ kill }: { kill: boolean }) {
                 disabled={action.isPending}
                 onClick={() => decide(p, false)}
               >
-                {p.kind === "manual_review" ? "Dismiss" : "Reject"}
+                {p.kind === "manual_review" ? "Dismiss" : "Not now"}
               </button>
               {kill ? (
                 <span className="negative">Kill switch blocks approvals.</span>
@@ -104,25 +105,27 @@ export function Inbox({ kill }: { kill: boolean }) {
             <p className="muted">
               {p.status === "executed"
                 ? "Already executed. Approving again returns the same result."
-                : p.decision_note}
+                : "Action closed."}
             </p>
           )}
           {p.after_action ? (
             <div className="after-action">
               <h4>After-action what-if</h4>
               <p>
-                ES95{" "}
+                worst-case loss (95%){" "}
                 {money(typeof p.facts.es95 === "number" ? p.facts.es95 : null)}{" "}
                 → {money(p.after_action.es95)}{" "}
                 <LevelChip level={p.after_action.level} />
               </p>
               {p.after_action.level === "red" ? (
                 <p className="notice amber">
-                  Risk reduced; further proposals may follow.
+                  Risk reduced; further suggested actions may follow.
                 </p>
               ) : null}
               <UsageTable items={p.after_action.strategies} />
-              <p className="muted">{p.after_action.scope}</p>
+              <p className="muted">
+                After-trade what-if only; replay unchanged.
+              </p>
             </div>
           ) : null}
         </Panel>
@@ -153,7 +156,7 @@ export function Inbox({ kill }: { kill: boolean }) {
                 {orders.data.items.map((o) => (
                   <tr key={o.id}>
                     <th scope="row">
-                      {o.strategy_id}
+                      {strategyName(o.strategy_id)}
                       <small>{o.symbol}</small>
                     </th>
                     <td>
@@ -177,7 +180,7 @@ export function Inbox({ kill }: { kill: boolean }) {
       </Panel>
       {confirm ? (
         <Confirm
-          title={`Approve ${confirm.strategy_id} ${confirm.kind}`}
+          title={`Approve ${strategyName(confirm.strategy_id)} ${actionName(confirm.kind, confirm.facts)}`}
           label={
             confirm.kind === "scale"
               ? "Confirm simulated reduction"
@@ -192,7 +195,7 @@ export function Inbox({ kill }: { kill: boolean }) {
               ? "This records a simulated reduce-only order and never touches the exchange."
               : "This pauses simulated entries and never touches the exchange."}
           </p>
-          <p>{confirm.explanation}</p>
+          <p>{actionSentence(confirm)}</p>
         </Confirm>
       ) : null}
     </>
