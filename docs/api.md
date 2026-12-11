@@ -237,3 +237,41 @@ execution cost. Frontend rendering belongs to a later phase.
 `/strategies` covers A/B/C/D/E/MANUAL, identifies actual current-book exposure with
 active, and labels names/sources as demo configuration, not exchange attribution.
 D explicitly retains the static trend-convexity model limitation.
+
+## R2 separate simulated paper ledger
+
+`POST /paper-orders` accepts symbol, side, size as in preflight, plus run_id,
+tick_index, idempotency_key (8–80 letters/digits/underscore/hyphen), and optional
+confirm_override:false. Example request (replace the run id from /replay):
+`{"symbol":"BTC-PERP","side":"buy","size":0.001,"run_id":"RUN_ID","tick_index":0,"idempotency_key":"paper_example_001","confirm_override":false}`.
+
+The server holds the desk lock, checks run/tick freshness and re-evaluates with
+/preflight before any write. Blocked verdicts return409, even with an override.
+A too_big result requires confirm_override:true; otherwise409
+`override_confirmation_required`. This authorizes only a simulated fill.
+Stale run/tick returns409 snapshot_changed. No real forwarding exists.
+
+Successful responses store id, run_id, tick_index, ts, symbol, side, requested_size,
+lot-rounded size, fill_price at the existing model mark, status:simulated_fill,
+strategy_id:MANUAL, suggest_only:true, override, full preflight snapshot, original
+request, and after_trade (es95, ladder_level, explicit single-order what-if note).
+All entries are simulated:true and forwarded:false. Fees/slippage are zero, as in
+the existing simulator. No new pricing formula is introduced.
+
+The SQLite paper_orders table is separate from orders and from the replay book.
+Preflight treats each candidate as MANUAL; recording never merges the ledger into
+MANUAL holdings. Each after_trade result excludes all earlier paper entries.
+The UI states this limitation and shows entries under Your paper orders, rather
+than claiming a compounded account balance or live positions.
+
+Idempotency is scoped by run_id + key: an identical repeat returns the identical
+stored record with Idempotent-Replay:true, including after a cursor change. A
+changed body for an existing key returns409 idempotency_conflict. New entries
+return Idempotent-Replay:false. A repeated historical record never creates a new
+fill; kill blocks all new fills. There are no automatic mutation retries.
+
+`GET /paper-orders` returns simulated:true, current run_id, and items for that run.
+Older runs remain stored, but are absent from the current-run list. Paper success,
+refusal and validation failures do not emit replay stream events or Gate decisions
+and do not call the Guardian reduce-only executor. Persistence is local,
+single-worker, and protected by the same desk lock and SQLite transaction boundary.

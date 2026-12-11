@@ -616,3 +616,31 @@ RED entry veto state_red and approved-pause veto entries_paused.
 - E costs reuse the sim report's existing open-premium/daily-theta extraction at
   arbitrary ticks, since the report records cost rows only at peak/spike. This is
   not a new formula and is not a cumulative cost or net-cost-adjusted ES claim.
+
+## R2 Trade and separate paper ledger
+
+- Preflight evaluates each paper entry as a MANUAL candidate; the stored ledger
+  remains separate from the frozen replay and is never auto-reduced. Every
+  after-trade result is a single-order what-if, excluding previous paper entries.
+- The Trade ticket requires a paused replay for stable review. It debounces
+  preflight and cancels obsolete requests, hides a verdict immediately on edits,
+  and sends the displayed run/tick so the server refuses stale submissions.
+- Response-loss retries reuse the same in-memory request key; successful placement
+  disables accidental repeat submission for the unchanged draft. No mutation
+  retry is automatic. Reloading preserves the ledger on the server.
+- Too-big entries require an explicit confirmation dialog and recorded override;
+  blocked entries never permit override. Reduce-and-place submits the displayed
+  fitting size and the server re-evaluates it at the same run/tick.
+- Market fills use the existing guardian_sim.strategies.mark. No fee or slippage
+  adjustment is introduced. Chart shows underlying spot samples; option fills
+  use the selected instrument model mark, not the displayed underlying price.
+- lightweight-charts5.4.0 is locally bundled. Only a LineSeries is imported; point
+  markers and crosshair dots are off except explicit daily-point circle markers. No OHLC is inferred.
+  Caption discloses model generation, six-hour samples and daily interpolation.
+- Required TradingView chart attribution remains a user-selected navigation link
+  with inline local SVG; it is not a script/data/font/CDN request. The build guard
+  allows only its exact attribution URL prefix as inert text while rejecting
+  direct fetch/resource uses even to that origin; a regression proves both sides.
+  Apache license/copyright is available locally at /chart-license.txt. There is no
+  claim that optional user navigation to TradingView works offline.
+- R2 adds Trade alongside the R0 screens. Four-screen consolidation is R3.

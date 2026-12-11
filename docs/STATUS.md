@@ -1,3 +1,79 @@
+# Guardian R2 checkpoint — 2026-12-11
+
+Trade and the separate simulated paper ledger implemented. R3 not started.
+Risk/sim byte-unchanged from p4-complete; no market/strategy parameters tuned.
+
+- Separate SQLite paper_orders with request key, run/tick, symbol/side/size,
+  replay-mark fill, preflight snapshot and override flag. Entries are MANUAL
+  single-order what-ifs, never merged into replay positions or Guardian orders.
+- Server rechecks preflight under the desk lock; blocked refuses even overrides,
+  too_big requires explicit confirmation, changed run/tick refuses stale entry.
+  Same key/body returns the same fill; changed body conflicts. Restart persists.
+  No paper success/refusal/validation emits stream events or Gate decisions.
+- Trade: underlying price line, current positions, Buy/Sell ticket, debounced
+  preflight, structural overlap with unavailable new-order empirical n in days,
+  limit usage, reduction-and-place, explicit override dialog and Your paper orders.
+- Locally bundled lightweight-charts5.4.0; no candles/OHLC. Model-generated,
+  six-hour, daily-interpolation caption; explicit markers on daily points only,
+  ordinary point markers and crosshair dot disabled. Underlying price is clearly
+  distinguished from option model fill price. License/copyright served locally.
+- Existing stale/claims/numeric/offline/accessibility guards remain. Required
+  chart attribution is user-selected navigation only; exact-prefix guard exception
+  retains rejection of direct requests or resources even to that origin.
+
+Tests first reproduced absent paper contract/helper, absent Trade APIs/screen,
+then chart attribution guard failure. The final marker regression caught the
+hover dot on non-daily points and preceded the correction. Backend tests cover
+idempotency/conflict, override, stale tick, kill/low-confidence refusal, persistence
+and no replay/event leakage, including HTTP failures. Frontend tests cover
+confirmed override, debounced stale-verdict removal, duplicate-submit disabling,
+line/daily markers/cleanup and Trade axe semantics. No full WCAG audit claimed.
+
+## Measured SIMULATED browser walkthrough
+
+Production preview127.0.0.1:5174, API127.0.0.1:8000, fresh DB
+/tmp/guardian-r2/desk.db, seed42/K3000 (6007 scenarios). At tick0:
+
+| Paper entry | Model fill USD | Override | Single-order after-trade ES95 USD |
+|---|---:|---|---:|
+| BTC buy0.001 | 100156.6358891864 | no | 1606.6113565516987 |
+| BTC buy0.25 | 100156.6358891864 | explicitly confirmed | 3324.5281159748547 |
+| Reduce0.25 to0.125 and place | 100156.6358891864 | no | 2462.120104216242 |
+
+All three appeared in Your paper orders; base replay positions remained unchanged.
+[Recorded ledger evidence](r2-checkpoint.json). Each result excludes earlier paper
+entries; there is no cumulative account/risk claim. Then sought tick7: price line
+loaded eight samples with daily-marker flags. Reload retained the three entries.
+Console sidebar reported No errors/No warnings. Network after reload and Trade
+entry showed16 requests, all HTTP/WS127.0.0.1:5174; price31ms, ledger33ms,
+preflight143ms on that observation. No external chart/data/font requests observed.
+No screenshot/video claim. Browser controls used directly as requested.
+
+The fresh local demo is left paused at7 with kill off; user controls may change it.
+The old P4 database was retained. This is local preview, not Docker verification.
+
+## Checks and commits
+
+Final `UV_CACHE_DIR=/tmp/guardian-uv-cache make check` PASS after marker fix:
+261 Python tests,2 opt-in skips,1 existing Starlette warning in110.74s;
+70 frontend tests in11 files,3.01s. Ruff/mypy/ESLint/TypeScript/build/offline guard
+passed. Build807ms; JS494.69kB /155.83kB gzip, CSS20.65kB /5.82kB gzip.
+Initial pass before marker correction was also green (Python111.34s/frontend3.22s).
+Final transcript: [r2-make-check.txt](r2-make-check.txt).
+
+- 949ab35 — isolated idempotent paper ledger.
+- 1a90e82 — HTTP refusal/validation stream-isolation tests.
+- 5ccc177 — Trade, line chart, approved dependency and frontend tests.
+- 1dc99bc — disable crosshair dot; retain daily markers only.
+- Final documentation/evidence recorded separately.
+
+Limits: no compounded paper portfolio, execution costs or exchange forwarding;
+preflight uses the frozen current book. Trade requires pause for stable review.
+The four-screen Home/Overlap/Activity composition is R3, still unstarted.
+Stopped at R2; wait for user direction.
+
+---
+
 # Guardian R1 checkpoint — 2026-12-11
 
 Five read-only API additions implemented; R2 not started. Risk and sim remain
