@@ -82,3 +82,33 @@ def test_paper_refuses_low_confidence_even_with_override(tmp_path: Path) -> None
         place_paper_order(desk, body)
     assert store.records("paper_orders") == []
     store.close()
+
+
+def test_paper_http_refusals_never_leak_events(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from guardian_api.main import create_app
+
+    with TestClient(
+        create_app(
+            Settings(_env_file=None, GUARDIAN_DB_PATH=tmp_path / "http.db"), catalog=Catalog(k=120)
+        )
+    ) as client:
+        desk = client.app.state.desk
+        events = desk.store.events(0)
+        response = client.post(
+            "/paper-orders",
+            json={
+                "symbol": "BTC-PERP",
+                "side": "buy",
+                "size": 0.001,
+                "run_id": desk.state["run_id"],
+                "tick_index": 0,
+                "idempotency_key": "http_key_001",
+                "confirm_override": True,
+            },
+        )
+        assert response.status_code == 409 and response.json()["code"] == "low_confidence"
+        assert client.post("/paper-orders", json={}).status_code == 422
+        assert client.get("/paper-orders").json()["items"] == []
+        assert desk.store.events(0) == events
