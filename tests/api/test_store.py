@@ -39,3 +39,19 @@ def test_audit_cannot_be_mutated_and_tampering_is_detected(tmp_path: Path) -> No
     with pytest.raises(ValueError):
         store.put("arbitrary", "x", {})
     store.close()
+
+
+def test_state_audit_and_event_roll_back_together(tmp_path: Path) -> None:
+    store = Store(tmp_path / "atomic.db")
+
+    def failed(conn: sqlite3.Connection) -> None:
+        store.put("runs", "x", {"tick": 1}, connection=conn)
+        store.audit("2026-01-01", "change", "user", "test", {}, 1, connection=conn)
+        store.event("2026-01-01", "change", {}, connection=conn)
+        raise ValueError("abort")
+
+    with pytest.raises(ValueError):
+        store.write(failed)
+    assert store.get("runs", "x") is None
+    assert store.events(0) == [] and store.audits() == []
+    store.close()

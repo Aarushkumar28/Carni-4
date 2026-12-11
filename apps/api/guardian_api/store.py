@@ -62,19 +62,38 @@ class Store:
 
     def write(self, operation: Callable[[sqlite3.Connection], T]) -> T:
         """Run one committed operation, rolling back entirely on exception."""
-        with self.lock, self.connection:
-            return operation(self.connection)
+        with self.lock:
+            self.connection.execute("BEGIN IMMEDIATE")
+            try:
+                result = operation(self.connection)
+                self.connection.commit()
+                return result
+            except BaseException:
+                self.connection.rollback()
+                raise
 
-    def put(self, table: str, key: str, data: dict[str, Any]) -> None:
+    def put(
+        self,
+        table: str,
+        key: str,
+        data: dict[str, Any],
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> None:
         if table not in self.tables():
             raise ValueError("unknown state table")
-        self.write(
-            lambda conn: conn.execute(
+
+        def update(conn: sqlite3.Connection) -> None:
+            conn.execute(
                 f"INSERT INTO {table}(id,data) VALUES (?,?) "
                 "ON CONFLICT(id) DO UPDATE SET data=excluded.data",
                 (key, canonical(data)),
             )
-        )
+
+        if connection is None:
+            self.write(update)
+        else:
+            update(connection)
 
     def get(self, table: str, key: str) -> dict[str, Any] | None:
         if table not in self.tables():
@@ -96,7 +115,15 @@ class Store:
             ]
 
     def audit(
-        self, ts: str, kind: str, actor: str, rule: str, payload: dict[str, Any], tick: int
+        self,
+        ts: str,
+        kind: str,
+        actor: str,
+        rule: str,
+        payload: dict[str, Any],
+        tick: int,
+        *,
+        connection: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         def append(conn: sqlite3.Connection) -> dict[str, Any]:
             previous = conn.execute(
@@ -120,7 +147,7 @@ class Store:
             )
             return {"id": cursor.lastrowid, **content, "hash": digest, "simulated": True}
 
-        return self.write(append)
+        return self.write(append) if connection is None else append(connection)
 
     def audits(
         self, after_id: int = 0, limit: int = 100, kind: str | None = None
@@ -155,7 +182,14 @@ class Store:
             previous = row["hash"]
         return {"simulated": True, "valid": True, "count": len(rows), "head_hash": previous}
 
-    def event(self, ts: str, kind: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def event(
+        self,
+        ts: str,
+        kind: str,
+        payload: dict[str, Any],
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> dict[str, Any]:
         def append(conn: sqlite3.Connection) -> dict[str, Any]:
             cursor = conn.execute(
                 "INSERT INTO stream_events(ts,type,payload) VALUES (?,?,?)",
@@ -169,7 +203,7 @@ class Store:
                 "payload": payload,
             }
 
-        return self.write(append)
+        return self.write(append) if connection is None else append(connection)
 
     def events(self, after: int) -> list[dict[str, Any]]:
         with self.lock:
