@@ -105,6 +105,7 @@ class StrategySimulation:
     ) -> None:
         """Roll at first tick only; trend signal uses observations strictly before day."""
         if day == self.last_day:
+            self._ensure_life(market)
             return
         if day < self.last_day:
             raise ValueError("strategy simulation cannot run backwards; rebuild to seek")
@@ -126,6 +127,9 @@ class StrategySimulation:
         if calendar_day.weekday() == 4:
             self._close("B", market)
             self._strangle("B", "ETH", 12, 0.07, 5, market)
+        if day % 7 == 0:
+            self._close("E", market)
+            self._strangle("E", "BTC", -0.4, 0.03, 14, market)
         self._close("D", market)
         if len(past_returns):
             size = float(np.sign(np.sum(past_returns[-3:]))) * 50_000 / market.spot["BTC"]
@@ -137,9 +141,29 @@ class StrategySimulation:
                     market,
                 )
 
+        self._ensure_life(market)
+
+    def _ensure_life(self, market: MarketState) -> None:
+        """Atomic roll if life < two-day horizon plus one six-hour tick margin."""
+        specs = {
+            "A": ("BTC", 0.5, 0.05, 7),
+            "B": ("ETH", 12.0, 0.07, 5),
+            "C": ("BTC", 0.4, 0.03, 10),
+            "E": ("BTC", -0.4, 0.03, 14),
+        }
+        for strategy, (underlying, size, width, tenor) in specs.items():
+            legs = [p for p in self.positions if p.strategy_id == strategy]
+            if any(
+                p.instrument.expiry is not None
+                and (p.instrument.expiry - market.ts).total_seconds() / 86400 < 2.25
+                for p in legs
+            ):
+                self._close(strategy, market)
+                self._strangle(strategy, underlying, size, width, tenor, market)
+
     def equity(self, market: MarketState) -> dict[str, float]:
         """Net liquidation value, including every fill fee and slippage."""
-        values = {key: self.cash.get(key, 0.0) for key in ("A", "B", "C", "D", "MANUAL")}
+        values = {key: self.cash.get(key, 0.0) for key in ("A", "B", "C", "D", "E", "MANUAL")}
         for position in self.positions:
             key = position.strategy_id or "MANUAL"
             values[key] += (
