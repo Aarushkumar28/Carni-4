@@ -41,7 +41,7 @@ it("pins a manual fill to its check and refreshes Guardian from the same paper p
         delta_pct: null,
         needs_override: false,
         fill_price: 20,
-        fee: 0,
+        fee: 0.0323,
       };
     } else if (init?.method === "POST") {
       expect(JSON.parse(String(init.body))).toMatchObject({
@@ -67,6 +67,7 @@ it("pins a manual fill to its check and refreshes Guardian from the same paper p
   );
   await screen.findByText(/Last finalized close/);
   fireEvent.click(screen.getByRole("button", { name: "Check portfolio risk" }));
+  expect(await screen.findByText(/Fee \$0\.0323/)).toBeTruthy();
   fireEvent.click(
     await screen.findByRole("button", { name: "Place paper order" }),
   );

@@ -176,6 +176,8 @@ export type ManualReceipt = ManualIntent & {
 export const PAPER_QUERY = ["historical-paper"] as const;
 export const PAPER_UI = {
   riskPollMs: 5_000,
+  currencyDigits: 2,
+  feeDigits: 4,
   speeds: [1, 10, 30, 60],
   historyRows: 50,
   dayBars: 288,

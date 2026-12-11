@@ -18,7 +18,9 @@ In an isolated demonstration using observed Delta candles through June 14, 2026 
 
 The optional Render image serves the same browser and API from one process. A Free demo uses a fresh disposable paper account. [Hosted configuration](../README.md#disposable-render-demo)
 
-The website uses an editorial light palette, on-device serif headings, and separate paper and replay navigation groups. Charts follow the new palette and the numeric and contrast checks remain in the frontend suite.
+The website uses an editorial light palette, on-device serif headings, and separate paper and replay navigation groups. Charts follow the new palette. Chrome verified the marked portfolio, a new manual simulated fill in Trade, Guardian’s updated ES95 on the same candle, and the independent replay line chart with daily markers. The frontend suite also validates the new contrast tokens and sub-cent fee display.
+
+Render’s web dashboard and API timed out from this environment. The Free Blueprint is available on `codex/phase5-render-demo`. The published branch carries source and deployment configuration only, with a disposable account for hosting.
 
 ## Archived Phase 4 checkpoint
 

@@ -71,13 +71,16 @@ export function PaperRiskPanel() {
         <>
           <div className="risk-lead">
             <span className="muted">Expected shortfall (95%)</span>
-            <strong className="big-number">{money(report.es95)}</strong>
+            <strong className="big-number">
+              {money(report.es95, PAPER_UI.currencyDigits)}
+            </strong>
           </div>
           <dl className="market-metrics">
             <div>
               <dt>Bootstrap range</dt>
               <dd>
-                {money(report.ci_low)} to {money(report.ci_high)}
+                {money(report.ci_low, PAPER_UI.currencyDigits)} to{" "}
+                {money(report.ci_high, PAPER_UI.currencyDigits)}
               </dd>
             </div>
             <div>
@@ -101,7 +104,12 @@ export function PaperRiskPanel() {
                 ].map(([id, name]) => (
                   <div key={id}>
                     <dt>{name}</dt>
-                    <dd>{money(report.contributions[id] ?? ZERO)}</dd>
+                    <dd>
+                      {money(
+                        report.contributions[id] ?? ZERO,
+                        PAPER_UI.currencyDigits,
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -192,7 +200,8 @@ export function PaperTrade({
                 {fills.data.items.map((fill) => (
                   <li key={fill.id}>
                     {asOf(fill.ts)} · {fill.side} {number(fill.contracts)}{" "}
-                    {fill.symbol} at {money(fill.fill_price)}
+                    {fill.symbol} at{" "}
+                    {money(fill.fill_price, PAPER_UI.currencyDigits)}
                   </li>
                 ))}
               </ul>
@@ -261,7 +270,11 @@ export function PaperTrade({
                     }}
                   />
                 </label>
-                {quote != null && <p>Last finalized close {money(quote)}</p>}
+                {quote != null && (
+                  <p>
+                    Last finalized close {money(quote, PAPER_UI.currencyDigits)}
+                  </p>
+                )}
                 <button
                   className="primary"
                   disabled={
@@ -279,23 +292,28 @@ export function PaperTrade({
             {order.data && (
               <p role="status">
                 Simulated fill recorded. Portfolio ES95 is now{" "}
-                {money(order.data.after_trade_es95)}.
+                {money(order.data.after_trade_es95, PAPER_UI.currencyDigits)}.
               </p>
             )}
           </Panel>
           {checked && (
             <Panel title="Guardian preflight">
               <p>
-                Expected shortfall (95%) {money(checked.quote.es_before)} to{" "}
-                {money(checked.quote.es_after)}{" "}
-                <SignedDelta value={checked.quote.delta_usd} />
+                Expected shortfall (95%){" "}
+                {money(checked.quote.es_before, PAPER_UI.currencyDigits)} to{" "}
+                {money(checked.quote.es_after, PAPER_UI.currencyDigits)}{" "}
+                <SignedDelta
+                  value={checked.quote.delta_usd}
+                  digits={PAPER_UI.currencyDigits}
+                />
               </p>
               {checked.quote.delta_pct != null && (
                 <p>{percent(checked.quote.delta_pct)} change</p>
               )}
               <p>
-                Simulated fill price {money(checked.quote.fill_price)} · Fee{" "}
-                {money(checked.quote.fee)}
+                Simulated fill price{" "}
+                {money(checked.quote.fill_price, PAPER_UI.currencyDigits)} · Fee{" "}
+                {money(checked.quote.fee, PAPER_UI.feeDigits)}
               </p>
               {stale && (
                 <p role="status">The portfolio changed. Check risk again.</p>
