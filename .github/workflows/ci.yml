@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/phase5-render-demo]
   pull_request:
 
 permissions:
@@ -66,6 +66,8 @@ jobs:
         run: docker build -f infra/Dockerfile.api -t guardian-api:ci .
       - name: Build web image
         run: docker build -f infra/Dockerfile.web -t guardian-web:ci .
+      - name: Build Render demo image
+        run: docker build -f infra/Dockerfile.render -t guardian-render:ci .
 
   secrets:
     name: gitleaks

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   paperApi,
   PAPER_QUERY,
+  PAPER_UI,
   type ManualCheck,
   type ManualIntent,
 } from "../api/paper";
@@ -16,9 +17,7 @@ import {
   SignedDelta,
 } from "../components/DeskUI";
 import { money, number, percent, utc } from "../format";
-import { TIME_UNITS } from "../constants";
-
-const UPDATE_MS = 5_000;
+import { ONE, TIME_UNITS, ZERO } from "../constants";
 const status: Record<string, string> = {
   paper_session_required: "Start a paper session in My Strategies.",
   paper_market_waiting: "Waiting for the session’s first finalized candle.",
@@ -34,7 +33,7 @@ function usePaperRisk() {
   return useQuery({
     queryKey: [...PAPER_QUERY, "risk"],
     queryFn: ({ signal }) => paperApi.risk(signal),
-    refetchInterval: UPDATE_MS,
+    refetchInterval: PAPER_UI.riskPollMs,
   });
 }
 
@@ -86,7 +85,7 @@ export function PaperRiskPanel() {
               <dd>{money(budget)}</dd>
             </div>
           </dl>
-          {account.positions.length > 0 && (
+          {account.positions.length > ZERO && (
             <dl className="market-metrics">
               {[
                 ...new Map(
@@ -100,7 +99,7 @@ export function PaperRiskPanel() {
               ].map(([id, name]) => (
                 <div key={id}>
                   <dt>{name}</dt>
-                  <dd>{money(report.contributions[id] ?? 0)}</dd>
+                  <dd>{money(report.contributions[id] ?? ZERO)}</dd>
                 </div>
               ))}
             </dl>
@@ -123,7 +122,7 @@ export function PaperTrade({
   const fills = useQuery({
     queryKey: [...PAPER_QUERY, "manual-fills"],
     queryFn: ({ signal }) => paperApi.manualFills(signal),
-    refetchInterval: UPDATE_MS,
+    refetchInterval: PAPER_UI.riskPollMs,
   });
   const [symbol, setSymbol] = useState<ManualIntent["symbol"]>("BTCUSD");
   const [side, setSide] = useState<ManualIntent["side"]>("buy");
@@ -134,7 +133,7 @@ export function PaperTrade({
     key: string;
   }>();
   const [confirm, setConfirm] = useState(false);
-  const sequence = useRef(0);
+  const sequence = useRef(ZERO);
   const preview = useMutation({
     mutationFn: paperApi.manualPreflight,
     onSuccess: (quote, intent, attempt) => {
@@ -265,7 +264,7 @@ export function PaperTrade({
                     unavailable ||
                     preview.isPending ||
                     !Number.isSafeInteger(quantityNumber) ||
-                    quantityNumber < 1
+                    quantityNumber < ONE
                   }
                 >
                   Check portfolio risk
