@@ -417,3 +417,18 @@ the configured added-loss budget. The suggested percentage is expressed in
 percentage points of default capital. `subscribe_capital` also reflects the
 available paper cash. The response is marked simulated and reports
 `available: false` when it cannot match the recorded strategy runs.
+
+### Recorded demo and paper webhook
+
+- `GET /paper-demo/config` returns the recorded timestamp and display conversion.
+- `POST /paper-demo/open` seeds an empty recorded paper account. An existing
+  session is returned without resetting its positions.
+- `POST /paper-demo/step` advances to the next recorded shock close. Optional
+  `auto_paper_cut` requires explicit server enablement and per-step opt-in.
+- `GET /paper-demo/advice` returns available simulated advice and action history.
+- `POST /paper-demo/decision` accepts the snapshot ID and approve or reject.
+  An approval returns the confirmed reduce-only paper fills.
+- `POST /paper-webhook/tradingview` accepts a shared secret from server
+  configuration, signal ID, subscription ID, current cursor and buy/sell side.
+  It is disabled without a secret. It returns a simulated confirmed fill for
+  an eligible paused custom strategy, using the next recorded candle.

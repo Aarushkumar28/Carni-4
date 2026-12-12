@@ -107,6 +107,11 @@ class PaperStore:
                     realized REAL NOT NULL, fee REAL NOT NULL, slippage REAL NOT NULL,
                     body TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS paper_webhook_events (
+                    instance_id TEXT NOT NULL REFERENCES paper_instances(id),
+                    signal_key TEXT NOT NULL, body TEXT NOT NULL,
+                    PRIMARY KEY(instance_id,signal_key)
+                );
                 CREATE TABLE IF NOT EXISTS paper_live_feed (
                     session_id TEXT PRIMARY KEY REFERENCES paper_sessions(id),
                     state TEXT NOT NULL, boundary INTEGER, gap_ts INTEGER

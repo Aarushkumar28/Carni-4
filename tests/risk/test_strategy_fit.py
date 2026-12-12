@@ -85,3 +85,22 @@ def test_shock_evidence_uses_only_complete_shared_days() -> None:
     assert result[0].day_end == 86400
     assert result[0].current_pnl == pytest.approx(1000 * (1.001**24 - 1))
     assert result[0].candidate_pnl == pytest.approx(500 * (0.999**24 - 1))
+
+
+def test_paper_suggestion_caps_and_fallbacks() -> None:
+    from guardian_risk.strategy_fit import paper_size
+
+    history = {3600 * i: (-0.001 if i % 7 else 0.0001) for i in range(1, 4321)}
+    end = max(history)
+    baseline = {"Trend": (1000.0, history)}
+    fit = portfolio_fit(baseline, (250, history), as_of=end, portfolio_limit=1000)
+    size = paper_size(fit, 250, 600)
+    assert size.suggested == 300
+    assert size.maximum > size.suggested
+    assert fit.overlap_observations == 4320
+    initial = portfolio_fit({}, (250, history), as_of=end, portfolio_limit=1000)
+    assert initial.after_bets == 1
+    assert paper_size(initial, 250, 300).suggested == 150
+    flat = portfolio_fit(baseline, (250, dict.fromkeys(history, 0.0)), as_of=end)
+    assert paper_size(flat, 250, 600).suggested is None
+    assert flat.diversification_benefit is None

@@ -5,6 +5,7 @@ Secrets are read from the environment only and are never logged or committed.
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -55,6 +56,12 @@ class Settings(BaseSettings):
     perp_lot_step: Decimal = Field(
         default=Decimal("0.001"), gt=0, validation_alias="GUARDIAN_PERP_LOT_STEP"
     )
+    paper_webhook_secret: SecretStr | None = None
+    paper_demo_auto: bool = False
+    display_currency: Literal["USD", "INR"] = "INR"
+    usd_inr_rate: float = Field(default=92.97, gt=0, allow_inf_nan=False)
+    usd_inr_date: date = date(2026, 12, 4)
+    usd_inr_source: str = "Federal Reserve H.10 via FRED"
     fit_budget_pct: float = Field(default=25, ge=0, le=100)
     pct_min_base: float = Field(default=500, ge=0, validation_alias="GUARDIAN_PCT_MIN_BASE")
 
@@ -63,6 +70,7 @@ class Settings(BaseSettings):
         "delta_api_key",
         "delta_api_secret",
         "gate_secret",
+        "paper_webhook_secret",
         mode="before",
     )
     @classmethod

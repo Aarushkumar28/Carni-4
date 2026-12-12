@@ -53,6 +53,7 @@ export type Pair = {
   frequency: Frequency;
   strategies: Candidate[];
   pearson: Coefficient;
+  effective_bets?: number | null;
   spearman: Coefficient;
   count: number;
   required: number;

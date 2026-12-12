@@ -746,3 +746,16 @@ history, an equal-risk comparison, and a default size based on the added-loss bu
 
 The next checkpoint is P2, covering the demo clock, seeded account, INR display,
 and additional Marketplace strategies.
+
+## Guardian recorded demo release
+
+The three-screen workflow runs on recorded Delta India candles. AlphaTrend BTC
+is seeded through the normal paper ledger, and an ETH strategy can be compared,
+subscribed, and run before the shock. The Report shows portfolio risk, a
+reduction proposal, and the resulting audit entry. Seven Marketplace strategies
+were backtested on the same full interval. TradingView intake is an optional
+authenticated paper endpoint and custom bot fit is based on saved backtests.
+
+Run `sh scripts/local_guardian_demo.sh` for the local fallback. Run
+`uv run python scripts/verify_guardian_demo.py` to reproduce the recorded flow
+on a disposable account, including the kill switch and duplicate approval.

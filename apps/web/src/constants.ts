@@ -32,3 +32,5 @@ export const CACHE_STALE_MS = 10000;
 
 export const TIME_UNITS = { millisecondsPerSecond: 1000 };
 export const DEFAULT_PAPER_SIZE = "0.001";
+
+export const FIT_SAME_BET = 0.6;

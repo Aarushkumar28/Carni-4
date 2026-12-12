@@ -8,18 +8,35 @@ from datetime import UTC, datetime
 from typing import Any
 
 from guardian_api.backtest import EXECUTION_MODE, EXECUTION_VERSION
+from guardian_api.custom_store import saved_rule
 from guardian_api.historical_paper import PaperDesk
 from guardian_api.historical_shocks import dated_shocks
 from guardian_api.intelligence import mark
 from guardian_api.strategy_registry import resolve
 from guardian_risk.return_comparison import aggregate
-from guardian_risk.strategy_fit import DAY, MIN_TAIL_WINDOWS, portfolio_fit, strategy_shock_results
+from guardian_risk.strategy_fit import (
+    DAY,
+    MIN_TAIL_WINDOWS,
+    paper_size,
+    portfolio_fit,
+    strategy_shock_results,
+)
 
 
 def subscription_fit(
-    paper: PaperDesk, strategy_id: str, limit: float, budget_pct: float
+    paper: PaperDesk,
+    strategy_id: str,
+    limit: float,
+    budget_pct: float,
+    cash: float,
+    through: int | None = None,
+    version: str | None = None,
 ) -> dict[str, Any]:
-    rule, default, _ = resolve(strategy_id)
+    if version is not None:
+        with paper.store.open() as db:
+            rule, default = saved_rule(db, strategy_id, version, {})
+    else:
+        rule, default, _ = resolve(strategy_id)
     subscribed = [x for x in paper.subscriptions() if not x["released"]]
     requests = [
         (x["strategy_id"], x["strategy_version"], x["config"], x["allocated_capital"])
@@ -59,6 +76,8 @@ def subscription_fit(
     if len(runs) != len(requests):
         return {"simulated": True, "available": False}
     end = min(run["end"] for run in runs.values())
+    if through is not None:
+        end = min(end, through)
     sleeves = [
         (capital, aggregate([mark(row) for row in runs[i]["equity"]], 3600))
         for i, (_, _, _, capital) in enumerate(requests)
@@ -75,6 +94,7 @@ def subscription_fit(
         portfolio_limit=limit,
         budget_pct=budget_pct,
     )
+    sizing = paper_size(fit, default.initial_capital, cash)
     shocks = []
     if fit.after_bets is None:
         dates = [
@@ -93,6 +113,9 @@ def subscription_fit(
         else None,
         "incremental_es": fit.incremental_es,
         "equal_risk_added_es": fit.equal_risk_added_es,
+        "subscribe_capital": sizing.suggested,
+        "max_capital": sizing.maximum,
+        "sizing_note": sizing.reason,
         "strategy_count": len(book),
         "shock_days": [asdict(row) for row in shocks],
         **asdict(fit),

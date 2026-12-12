@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    branch: codex/phase5-render-demo
+    branch: codex/guardian-release
     dockerfilePath: ./infra/Dockerfile.render
     autoDeployTrigger: "off"
     healthCheckPath: /api/healthz

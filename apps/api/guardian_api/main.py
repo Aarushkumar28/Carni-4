@@ -22,8 +22,10 @@ from guardian_api.intelligence import intelligence_router
 from guardian_api.live_paper import LiveFeed, live_paper_router
 from guardian_api.market_data import MarketStore
 from guardian_api.marketplace import marketplace_router
+from guardian_api.paper_demo import paper_demo_router
 from guardian_api.paper_routes import paper_router
 from guardian_api.paper_storage import MODE as HISTORICAL_PAPER_MODE
+from guardian_api.paper_webhook import webhook_router
 from guardian_api.routes import router
 from guardian_api.settings import Enforcement, Mode, Settings, get_settings
 from guardian_api.store import Store
@@ -161,6 +163,8 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         marketplace_router(resolved.market_db_path, paper.subscribed_ids, paper.owns_custom)
     )
     application.include_router(paper_router(paper))
+    application.include_router(paper_demo_router(paper, resolved))
+    application.include_router(webhook_router(paper, resolved))
     application.include_router(live_paper_router(live_feed))
     application.include_router(trading_bot_router(paper))
     application.include_router(intelligence_router(paper))

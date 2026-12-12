@@ -23,3 +23,4 @@ def hosted_app(api: FastAPI, assets: Path) -> FastAPI:
 
 
 app = hosted_app(api_app, Path("/app/web"))
+local_app = hosted_app(api_app, Path("apps/web/dist"))

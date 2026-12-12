@@ -216,6 +216,12 @@ class Execution:
         size = account.contracts
         if side == "buy":
             size = account.size(contract, px, self.decision_equity, self.config.allocation, rate)
+        if "reduce_contracts" in order:
+            reduction = order["reduce_contracts"]
+            if side != "sell" or not 0 < reduction <= size or reduction % contract.lot:
+                order["status"] = "rejected_reduce_only"
+                return
+            size = reduction
         if size <= 0:
             order["status"] = "rejected_below_lot"
             return
@@ -238,6 +244,7 @@ class Execution:
             gross = size * multiplier * (px - account.entry_price)
             account.cash += gross
             account.realized += gross
+            entry_fee = self.entry["fee"] * size / account.contracts
             self.trades.append(
                 {
                     "entry_ts": self.entry["ts"],
@@ -246,11 +253,19 @@ class Execution:
                     "entry_price": account.entry_price,
                     "exit_price": px,
                     "gross_pnl": gross,
-                    "fees": self.entry["fee"] + fee,
-                    "net_pnl": gross - self.entry["fee"] - fee,
+                    "fees": entry_fee + fee,
+                    "net_pnl": gross - entry_fee - fee,
                 }
             )
-            account.contracts, account.entry_price, self.entry = 0, 0, None
+            account.contracts -= size
+            if account.contracts:
+                self.entry = {
+                    **self.entry,
+                    "fee": self.entry["fee"] - entry_fee,
+                    "contracts": account.contracts,
+                }
+            else:
+                account.entry_price, self.entry = 0, None
         account.cash -= fee
         account.fees += fee
         account.slippage += slippage

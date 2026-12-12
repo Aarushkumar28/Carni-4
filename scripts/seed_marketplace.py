@@ -15,6 +15,7 @@ WINDOW_SECONDS = 90 * 86400
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path)
+    parser.add_argument("--days", type=int, default=WINDOW_SECONDS // 86400)
     args = parser.parse_args()
     store = MarketStore(args.database or get_settings().market_db_path)
     listings = list(definitions())
@@ -25,7 +26,7 @@ def main() -> None:
     if not all(datasets.values()):
         parser.exit(1, "Ingest complete Delta India datasets for BTCUSD and ETHUSD first.\n")
     end = min(max(row["finalized_end"] for row in reports) for reports in datasets.values())
-    start = end - WINDOW_SECONDS
+    start = end - args.days * 86400
     selected = {}
     for key, reports in datasets.items():
         dataset = next(
@@ -33,7 +34,7 @@ def main() -> None:
             None,
         )
         if dataset is None:
-            parser.exit(1, f"No common contiguous 90-day window for {key[0]}.\n")
+            parser.exit(1, f"No common contiguous {args.days}-day window for {key[0]}.\n")
         selected[key] = dataset["id"]
 
     print(f"{datetime.fromtimestamp(start, UTC)} to {datetime.fromtimestamp(end, UTC)}")

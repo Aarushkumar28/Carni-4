@@ -17,6 +17,7 @@ export type Strategy = {
   category: string;
   backtest?: PreviousRun | null;
   subscribed?: boolean;
+  creator?: string;
 };
 
 export type MarketData = {
@@ -157,7 +158,7 @@ export type BookFit = FitAccount &
   );
 
 export const marketplace = {
-  subscriptionFit: (id: string) =>
+  subscriptionFit: (id: string, version?: string) =>
     request<{
       available: boolean;
       overlap_verdict: string;
@@ -175,7 +176,13 @@ export const marketplace = {
       risk_note: string | null;
       suggested_capital: number | null;
       suggested_pct: number | null;
-      subscribe_capital?: number;
+      subscribe_capital?: number | null;
+      max_capital?: number | null;
+      sizing_note?: string;
+      days: number;
+      overlap_observations: number;
+      recent_observations: number;
+      recent_verdict: string | null;
       standalone_es: number | null;
       diversification_benefit: number | null;
       equal_risk_combined_es: number | null;
@@ -190,7 +197,7 @@ export const marketplace = {
       budget_pct: number;
       end: number;
     }>(
-      `/paper-portfolio/subscription-fit/${encodeURIComponent(id)}`,
+      `/paper-portfolio/subscription-fit/${encodeURIComponent(id)}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
       undefined,
       "GET",
     ),

@@ -80,7 +80,7 @@ def subscribe(client: TestClient, name: str, capital: int, key: str) -> Any:
 def test_allocations_shared_clock_pause_stop_and_recovery(tmp_path: Path) -> None:
     settings, ids = fixture(tmp_path)
     with TestClient(create_app(settings, catalog=Catalog(k=20))) as client:
-        assert len(client.get("/marketplace").json()["items"]) == 4
+        assert len(client.get("/marketplace").json()["items"]) == 7
         account = client.get("/historical-paper/account").json()
         assert account["equity"] == account["unallocated"] == 50_000
         btc = subscribe(client, "alpha-trend-btc", 10_000, "alpha-btc")

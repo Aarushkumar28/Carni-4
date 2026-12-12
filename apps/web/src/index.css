@@ -1360,3 +1360,49 @@ footer {
 .market-table.market-directory {
   max-height: none;
 }
+
+.algo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 1rem;
+}
+.guardian-workflow .demo-clock {
+  color: #d5e2e6;
+  font-size: 0.9rem;
+}
+.guardian-workflow .algo-grid .sparkline {
+  width: 100%;
+  height: 100px;
+}
+
+.guardian-workflow {
+  color-scheme: dark;
+  --paper: #0f161d;
+  --panel: #18222c;
+  --wash: #202e3b;
+  --ink: #eef4f8;
+  --muted: #b6c6d2;
+  --line: #394c5d;
+  --line-strong: #697e90;
+  --accent: #9bd9ee;
+  --accent-wash: #224352;
+  --blue: #9bd9ee;
+  --blue-wash: #284454;
+  --positive: #a0eac0;
+  --positive-wash: #214438;
+  --warning: #ffd29a;
+  --warning-wash: #50341c;
+  --negative: #ffb8bd;
+  --negative-wash: #542c32;
+  background: var(--paper);
+  color: var(--ink);
+}
+.guardian-workflow button.primary {
+  background: #a7deef;
+  color: #0f232f;
+}
+.guardian-workflow input,
+.guardian-workflow select {
+  background: var(--panel);
+  color: var(--ink);
+}

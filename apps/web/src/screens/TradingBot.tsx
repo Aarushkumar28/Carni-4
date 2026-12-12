@@ -20,6 +20,7 @@ import {
 } from "../api/marketplace";
 import { ActionError, Failure, Loading } from "../components/DeskUI";
 import { ONE, PERCENT, TIME_UNITS, ZERO } from "../constants";
+import { number } from "../format";
 import { BacktestResults } from "./Marketplace";
 
 const kinds: IndicatorKind[] = [
@@ -481,6 +482,18 @@ function VersionWork({
   const prior = past.data?.items.find(
     (item) => item.strategy_id === key && item.version === version,
   );
+  const fit = useQuery({
+    queryKey: [
+      "bot",
+      "historical-fit",
+      key,
+      version,
+      result?.run.run_id,
+      prior?.id,
+    ],
+    queryFn: () => marketplace.subscriptionFit(key, version),
+    enabled: !!(result || prior),
+  });
   const published = bot.versions.find(
     (item) => item.strategy_version === version,
   );
@@ -623,6 +636,31 @@ function VersionWork({
           </button>
         )}
         <hr />
+        <h4>How this changes your risk</h4>
+        {fit.data?.available ? (
+          <>
+            <p>
+              {fit.data.overlap_verdict} · {fit.data.risk_note}
+            </p>
+            <details>
+              <summary>Compare with your algorithms</summary>
+              {Object.entries(fit.data.overlaps).map(([name, score]) => (
+                <p key={name}>
+                  {name} · {number(score)}
+                </p>
+              ))}
+              <p>
+                Effective bets {number(fit.data.before_bets)} →{" "}
+                {number(fit.data.after_bets)}
+              </p>
+            </details>
+          </>
+        ) : (
+          <p>
+            Backtest this version over the same history as your other algorithms
+            to check its fit.
+          </p>
+        )}
         <form onSubmit={activate}>
           <fieldset
             disabled={busy || !session.data?.id}
@@ -636,6 +674,7 @@ function VersionWork({
                 type="number"
                 min={BOT_UI.minCash}
                 defaultValue={
+                  fit.data?.subscribe_capital ??
                   published?.configuration.execution.initial_capital
                 }
                 required

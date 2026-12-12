@@ -413,15 +413,18 @@ def unified_paper_router(paper: PaperDesk, fit_budget_pct: float) -> APIRouter:
         return book, base
 
     @routes.get("/subscription-fit/{strategy_id}")
-    def recorded_fit(strategy_id: str) -> dict[str, Any]:
+    def recorded_fit(strategy_id: str, version: str | None = None) -> dict[str, Any]:
         with paper.store.open() as db:
             book = read_book(db, int(datetime.now(UTC).timestamp()))
-        result = subscription_fit(paper, strategy_id, book.budget, fit_budget_pct)
-        if result.get("available") and result["before_es"] is not None:
-            ceiling = result["suggested_capital"]
-            cash = int(float(book.account["unallocated"]) * 100) / 100
-            result["subscribe_capital"] = cash if ceiling is None else min(cash, ceiling)
-        return result
+        return subscription_fit(
+            paper,
+            strategy_id,
+            book.budget,
+            fit_budget_pct,
+            float(book.account["unallocated"]),
+            through=book.session["cursor"] if book.session else None,
+            version=version,
+        )
 
     @routes.get("/marketplace-fit")
     def marketplace_fit_defaults() -> dict[str, Any]:

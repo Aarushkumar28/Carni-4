@@ -69,15 +69,15 @@ def bollinger_stats(closes: list[float]) -> tuple[float, float]:
 
 
 class Momentum(WindowRule):
-    def __init__(self, config: MomentumConfig) -> None:
+    def __init__(self, config: MomentumConfig, symbol: str = "BTCUSD") -> None:
         super().__init__(
             config.lookback + 1,
             StrategySpec(
-                "btc-momentum",
+                f"{symbol[:3].lower()}-momentum",
                 "1.0.0",
-                "BTC Momentum",
+                f"{symbol[:3]} Momentum",
                 "marketplace",
-                "BTCUSD",
+                symbol,
                 "5m",
                 "Price momentum is close divided by the close one lookback ago, minus one.",
                 "Enter long on a cross above the positive entry threshold.",
@@ -104,15 +104,15 @@ class Momentum(WindowRule):
 
 
 class Bollinger(WindowRule):
-    def __init__(self, config: BollingerConfig) -> None:
+    def __init__(self, config: BollingerConfig, symbol: str = "BTCUSD") -> None:
         super().__init__(
             config.lookback,
             StrategySpec(
-                "btc-mean-reversion",
+                f"{symbol[:3].lower()}-mean-reversion",
                 "1.0.0",
-                "BTC Mean Reversion",
+                f"{symbol[:3]} Mean Reversion",
                 "marketplace",
-                "BTCUSD",
+                symbol,
                 "5m",
                 "Rolling mean and population standard deviation of finalized closes.",
                 "Enter long when close crosses below the lower Bollinger Band.",
@@ -141,8 +141,50 @@ class Bollinger(WindowRule):
         return None
 
 
+class BreakoutConfig(ExecutionConfig):
+    lookback: int = Field(default=24, ge=2, le=500)
+
+
+class Breakout(WindowRule):
+    def __init__(self, config: BreakoutConfig) -> None:
+        super().__init__(
+            config.lookback + 1,
+            StrategySpec(
+                "btc-breakout",
+                "1.0.0",
+                "BTC Channel Breakout",
+                "marketplace",
+                "BTCUSD",
+                "5m",
+                "Compare each close with the preceding range.",
+                "Enter above the preceding high.",
+                "Exit below the preceding low.",
+                "Target a fraction of decision equity.",
+                config.lookback + 1,
+            ),
+        )
+
+    def evaluate(self, close: float, invested: bool) -> Side | None:
+        if not self.add(close):
+            return None
+        history = self.closes[:-1]
+        if not invested and close > max(history):
+            return "buy"
+        if invested and close < min(history):
+            return "sell"
+        return None
+
+
 def strategy_ids() -> tuple[str, ...]:
-    return ("alpha-trend-btc", "alpha-trend-eth", "btc-momentum", "btc-mean-reversion")
+    return (
+        "alpha-trend-btc",
+        "alpha-trend-eth",
+        "btc-momentum",
+        "btc-mean-reversion",
+        "eth-momentum",
+        "eth-mean-reversion",
+        "btc-breakout",
+    )
 
 
 def resolve(
@@ -154,12 +196,15 @@ def resolve(
             ema = BacktestConfig.model_validate(values or {})
             instrument = "BTCUSD" if strategy_id.endswith("btc") else "ETHUSD"
             return AlphaTrend(ema, instrument), ema, "Trend following"
-        if strategy_id == "btc-momentum":
+        if strategy_id in ("btc-momentum", "eth-momentum"):
             momentum = MomentumConfig.model_validate(values or {})
-            return Momentum(momentum), momentum, "Momentum"
-        if strategy_id == "btc-mean-reversion":
+            return Momentum(momentum, strategy_id[:3].upper() + "USD"), momentum, "Momentum"
+        if strategy_id in ("btc-mean-reversion", "eth-mean-reversion"):
             bands = BollingerConfig.model_validate(values or {})
-            return Bollinger(bands), bands, "Mean reversion"
+            return Bollinger(bands, strategy_id[:3].upper() + "USD"), bands, "Mean reversion"
+        if strategy_id == "btc-breakout":
+            breakout = BreakoutConfig.model_validate(values or {})
+            return Breakout(breakout), breakout, "Breakout"
     except ValidationError as exc:
         raise DeskError(422, "invalid_strategy_config") from exc
     raise DeskError(404, "marketplace_strategy_not_found")
@@ -180,4 +225,13 @@ def definitions() -> Iterator[dict[str, Any]]:
             "parameter_schema": type(config).model_json_schema(),
             "default_parameters": config.model_dump(),
             "fictional": True,
+            "creator": demo_creator(strategy_id),
         }
+
+
+def demo_creator(strategy_id: str) -> str:
+    return {
+        "eth-momentum": "Harbor Signals",
+        "eth-mean-reversion": "Meridian Systems",
+        "btc-breakout": "Range Research",
+    }.get(strategy_id, "Guardian Research")

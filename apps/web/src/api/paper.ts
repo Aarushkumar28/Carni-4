@@ -169,6 +169,7 @@ export type HistoricalShocks = {
 };
 
 export type PaperRisk = {
+  session_id?: string | null;
   snapshot_id: string;
   fill_count: number;
   account: PaperAccount;

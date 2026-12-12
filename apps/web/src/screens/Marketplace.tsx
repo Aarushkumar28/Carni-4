@@ -1,3 +1,4 @@
+import { demoApi, displayMoney } from "../api/demo";
 import { ApiError } from "../api/client";
 import { ScenarioTable } from "../components/ScenarioTable";
 import { type FormEvent, useState } from "react";
@@ -312,6 +313,12 @@ function SubscriptionForm({
   defaults: BacktestConfig;
 }) {
   const history = useSubscriptionFit(id);
+  const display = useQuery({
+    queryKey: ["paper-demo", "config"],
+    queryFn: demoApi.config,
+    retry: false,
+  });
+  const money = (amount: number) => displayMoney(amount, display.data);
   const fitResult = history.data?.available ? history.data : undefined;
   const [editedCapital, setEditedCapital] = useState<string>();
   const queries = useQueryClient();
@@ -399,11 +406,15 @@ function SubscriptionForm({
         <div>
           <strong>{fitResult.overlap_verdict}</strong>
           <p>{fitResult.risk_note}</p>
+          <p>{fitResult.sizing_note}</p>
+          {fitResult.subscribe_capital != null && (
+            <p>Suggested paper size {money(fitResult.subscribe_capital)}</p>
+          )}
           {fitResult.suggested_capital != null && (
             <p>
-              Risk-based maximum: {currency.format(fitResult.suggested_capital)}{" "}
-              ({number(fitResult.suggested_pct ?? ZERO)}% of default). Added
-              loss budget: {fitResult.budget_pct}% of portfolio limit.
+              Risk-based maximum {money(fitResult.suggested_capital)} (
+              {number(fitResult.suggested_pct ?? ZERO)}% of default). Added loss
+              budget: {fitResult.budget_pct}% of portfolio limit.
             </p>
           )}
           <details>
@@ -423,13 +434,14 @@ function SubscriptionForm({
             <p>
               Subscribed strategy allocations · recorded through{" "}
               {timestamp(fitResult.end)} · simulated two-day tail loss ·{" "}
-              {fitResult.windows} windows
+              {fitResult.days} days · {fitResult.windows} windows ·{" "}
+              {fitResult.overlap_observations} hourly returns
             </p>
             {fitResult.standalone_es != null && (
               <p>
-                Candidate alone {currency.format(fitResult.standalone_es)} ·
-                Current {currency.format(fitResult.before_es!)} · Combined{" "}
-                {currency.format(fitResult.after_es!)}
+                Candidate alone {money(fitResult.standalone_es)} · Current{" "}
+                {money(fitResult.before_es!)} · Combined{" "}
+                {money(fitResult.after_es!)}
               </p>
             )}
             {fitResult.diversification_benefit != null && (
@@ -441,17 +453,15 @@ function SubscriptionForm({
             {fitResult.equal_risk_combined_es != null && (
               <p>
                 Equal-risk combined loss{" "}
-                {currency.format(fitResult.equal_risk_combined_es)}
-                {" · "}Extra loss{" "}
-                {currency.format(fitResult.equal_risk_added_es ?? ZERO)}
+                {money(fitResult.equal_risk_combined_es)}
+                {" · "}Extra loss {money(fitResult.equal_risk_added_es ?? ZERO)}
               </p>
             )}
             {fitResult.recent_after_es != null && (
               <p>
-                Recent loss{" "}
-                {currency.format(fitResult.recent_before_es ?? ZERO)} →{" "}
-                {currency.format(fitResult.recent_after_es)} ·{" "}
-                {fitResult.recent_windows} windows
+                Recent loss {money(fitResult.recent_before_es ?? ZERO)} →{" "}
+                {money(fitResult.recent_after_es)} · {fitResult.recent_windows}{" "}
+                windows · {fitResult.recent_observations} hourly returns
               </p>
             )}
             {fitResult.after_bets == null && (
@@ -462,8 +472,8 @@ function SubscriptionForm({
                     {fitResult.shock_days.map((row) => (
                       <li key={row.day_end}>
                         Day ending {timestamp(row.day_end)} · current strategies{" "}
-                        {currency.format(row.current_pnl)}
-                        {" · "}candidate {currency.format(row.candidate_pnl)}
+                        {money(row.current_pnl)}
+                        {" · "}candidate {money(row.candidate_pnl)}
                       </li>
                     ))}
                   </ul>
@@ -472,6 +482,11 @@ function SubscriptionForm({
                 )}
               </>
             )}
+            <p>Size estimates scale recorded returns proportionally.</p>
+            {fitResult.recent_verdict &&
+              fitResult.recent_verdict !== fitResult.overlap_verdict && (
+                <p>Recent overlap {fitResult.recent_verdict}</p>
+              )}
             {fitResult.window_note && <p>{fitResult.window_note}</p>}
             {fitResult.recent_window_note && (
               <p>{fitResult.recent_window_note}</p>
@@ -530,7 +545,7 @@ function SubscriptionForm({
           {!review.fit.can_reserve && (
             <p role="alert">
               That amount exceeds unallocated paper capital (
-              {currency.format(review.fit.unallocated)} available).
+              {money(review.fit.unallocated)} available).
             </p>
           )}
           {review.fit.status === "estimated" ? (
@@ -539,19 +554,18 @@ function SubscriptionForm({
                 <div>
                   <dt>Expected tail loss (95%)</dt>
                   <dd>
-                    {currency.format(review.fit.es_before)} →{" "}
-                    {currency.format(review.fit.es_after)}
+                    {money(review.fit.es_before)} → {money(review.fit.es_after)}
                   </dd>
                 </div>
                 <div>
                   <dt>Paper risk limit</dt>
-                  <dd>{currency.format(review.fit.limit)}</dd>
+                  <dd>{money(review.fit.limit)}</dd>
                 </div>
                 <div>
                   <dt>Illustrative position</dt>
                   <dd>
                     {number(review.fit.contracts)} contracts ·{" "}
-                    {currency.format(review.fit.notional)}
+                    {money(review.fit.notional)}
                   </dd>
                 </div>
               </dl>
@@ -883,7 +897,8 @@ export function Marketplace({
                 <th scope="row">
                   {item.name}
                   <small>
-                    Guardian Research{item.subscribed ? " · Subscribed" : ""}
+                    {item.creator ?? "Guardian Research"}
+                    {item.subscribed ? " · Subscribed" : ""}
                   </small>
                 </th>
                 <td>{item.category}</td>

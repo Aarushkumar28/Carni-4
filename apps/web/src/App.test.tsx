@@ -6,7 +6,7 @@ import { api } from "./api/client";
 import { fixtures } from "./test/fixtures";
 import { paperApi } from "./api/paper";
 
-it("opens the risk desk with four areas, exposes paper provenance and keeps the kill switch reachable", async () => {
+it("opens the risk desk with the three workflow screens, exposes paper provenance and keeps the kill switch reachable", async () => {
   vi.spyOn(api, "settings").mockResolvedValue(fixtures().settings);
   vi.spyOn(paperApi, "risk").mockRejectedValue(new Error("Offline"));
   render(
@@ -18,11 +18,11 @@ it("opens the risk desk with four areas, exposes paper provenance and keeps the 
       <App />
     </QueryClientProvider>,
   );
-  expect(screen.getByRole("heading", { name: "Risk Desk" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "My Algorithms" })).toBeTruthy();
   const nav = within(screen.getByRole("navigation", { name: "Primary" }));
   expect(
     nav.getAllByRole("button").map((button) => button.textContent),
-  ).toEqual(["Risk Desk", "Marketplace", "Trading Bot", "Activity"]);
+  ).toEqual(["My Algorithms", "Add & Check", "Guardian Report"]);
   fireEvent.click(screen.getByText("Paper", { exact: true }));
   expect(screen.getByText(/no real orders/i)).toBeTruthy();
   fireEvent.click(

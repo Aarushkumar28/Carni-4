@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass
 from itertools import combinations_with_replacement
 from typing import Annotated, Any, Literal
 
+import numpy as np
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,6 +30,7 @@ from guardian_risk.return_comparison import (
     coefficient,
     rolling,
 )
+from guardian_risk.strategy_fit import effective_bets
 
 Mode = Literal["backtest", "paper", "live", "asset"]
 MINIMUM = 30
@@ -311,12 +313,17 @@ def pair_result(body: Analysis, samples: dict[str, Sample]) -> dict[str, Any]:
     if reason:
         rows, expected = [], 0
     a, b = ({row.ts: row for row in s.bars} for s in (left, right))
+    pearson = measured(rows, "pearson", reason)
+    rho = pearson.value
     return {
         "simulated": True,
         "mode": body.mode,
         "frequency": body.frequency,
         "strategies": [left.metadata, right.metadata],
-        "pearson": asdict(measured(rows, "pearson", reason)),
+        "pearson": asdict(pearson),
+        "effective_bets": effective_bets(np.array([[1.0, rho], [rho, 1.0]]))
+        if rho is not None
+        else None,
         "spearman": asdict(measured(rows, "spearman", reason)),
         "count": len(rows),
         "required": MINIMUM,

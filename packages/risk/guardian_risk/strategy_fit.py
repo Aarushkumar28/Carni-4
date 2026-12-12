@@ -36,6 +36,9 @@ class Fit:
     recent_before_es: float | None = None
     recent_after_es: float | None = None
     recent_windows: int = 0
+    overlap_observations: int = 0
+    recent_observations: int = 0
+    recent_verdict: str | None = None
 
     @property
     def window_note(self) -> str | None:
@@ -131,7 +134,7 @@ def portfolio_fit(
     before = var_es(base_loss).es
     after = var_es(-pnl.sum(axis=1)).es
     standalone = var_es(candidate_loss).es
-    scale = before / standalone if standalone > 0 else None
+    scale = before / standalone if before > 0 and standalone > 0 else None
     budget = before + portfolio_limit * budget_pct / 100
     capital = candidate[0]
     # The convex ES sublevel set contains zero, so feasible cent amounts form a prefix.
@@ -150,20 +153,23 @@ def portfolio_fit(
             high = mid - 1
     recent_days = np.asarray(dates) > end - RECENT_DAYS * DAY
     recent = np.asarray(dates)[1:][consecutive] > end - (RECENT_DAYS - 1) * DAY
-    hourly = returns[recent_days].reshape(-1, len(sleeves))
+    hourly = returns.reshape(-1, len(sleeves))
     overlaps: dict[str, float] = {}
-    missing = RECENT_DAYS - int(recent_days.sum())
-    unit = "day" if missing == 1 else "days"
-    label = f"Needs {missing} more {unit} of recent history"
+    label = "Insufficient return variation"
     before_bets = after_bets = None
-    if missing == 0:
-        label = "Overlap unavailable for flat returns"
-        if not np.any(np.ptp(hourly, axis=0) == 0):
-            corr = np.atleast_2d(np.corrcoef(hourly.T))
-            overlaps = {key: float(corr[-1, i]) for i, key in enumerate(book)}
-            label = verdict(max(overlaps.values())) if book else "First strategy"
-            before_bets = effective_bets(corr[:-1, :-1]) if book else 0.0
-            after_bets = effective_bets(corr)
+    recent_verdict = None
+    if not book:
+        label = "First algorithm, nothing to compare with yet"
+        before_bets, after_bets = 0.0, 1.0
+    elif np.all(np.ptp(hourly, axis=0) > 0):
+        corr = np.corrcoef(hourly.T)
+        overlaps = {key: float(corr[-1, i]) for i, key in enumerate(book)}
+        label = verdict(max(overlaps.values()))
+        before_bets = effective_bets(corr[:-1, :-1])
+        after_bets = effective_bets(corr)
+        recent_hourly = returns[recent_days].reshape(-1, len(sleeves))
+        if recent_days.sum() == RECENT_DAYS and np.all(np.ptp(recent_hourly, axis=0) > 0):
+            recent_verdict = verdict(float(np.corrcoef(recent_hourly.T)[-1, :-1].max()))
     note = (
         "Larger standalone risk: consider a smaller size"
         if book and standalone > before
@@ -182,7 +188,9 @@ def portfolio_fit(
         after_es=after,
         risk_note=note,
         standalone_es=standalone,
-        diversification_benefit=1 - after / (before + standalone) if before + standalone else None,
+        diversification_benefit=1 - after / (before + standalone)
+        if before and standalone
+        else None,
         equal_risk_scale=scale,
         equal_risk_combined_es=var_es(base_loss + candidate_loss * scale).es
         if scale is not None
@@ -192,6 +200,9 @@ def portfolio_fit(
         recent_before_es=var_es(base_loss[recent]).es if recent.any() else None,
         recent_after_es=var_es((base_loss + candidate_loss)[recent]).es if recent.any() else None,
         recent_windows=int(recent.sum()),
+        overlap_observations=len(hourly),
+        recent_observations=int(recent_days.sum()) * (DAY // HOUR),
+        recent_verdict=recent_verdict,
     )
 
 
@@ -218,3 +229,25 @@ def strategy_shock_results(
         ]
         result.append(StrategyShock(day, sum(changes[:-1]), changes[-1]))
     return result
+
+
+@dataclass(frozen=True)
+class PaperSize:
+    suggested: float | None
+    maximum: float | None
+    reason: str
+
+
+def paper_size(fit: Fit, default: float, cash: float) -> PaperSize:
+    """Cap equal-risk size by the ES ceiling, half the cash, and twice the default."""
+    if fit.suggested_capital is None or not fit.standalone_es:
+        return PaperSize(None, None, "Not enough activity to size")
+    maximum = np.floor(min(cash, fit.suggested_capital) * 100) / 100
+    if not fit.before_es:
+        size = min(maximum, cash / 2, default)
+        reason = "Starter size based on your loss limit"
+    else:
+        size = min(maximum, cash / 2, default * 2, default * fit.before_es / fit.standalone_es)
+        reason = "Based on matching your current book's standalone loss"
+    size = np.floor(size * 100) / 100
+    return PaperSize(float(size) if size >= 1 else None, float(maximum), reason)
