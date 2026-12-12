@@ -11,11 +11,13 @@ from guardian_risk.tail import var_es
 Sleeve = tuple[float, Mapping[int, float]]
 DAY = 86400
 HOUR = 3600
+RECENT_DAYS = 30
+MIN_TAIL_WINDOWS = 60
 
 
 @dataclass(frozen=True)
 class Fit:
-    label: str
+    overlap_verdict: str
     days: int
     windows: int
     overlaps: dict[str, float]
@@ -23,6 +25,32 @@ class Fit:
     after_bets: float | None = None
     before_es: float | None = None
     after_es: float | None = None
+
+    risk_note: str | None = None
+    standalone_es: float | None = None
+    diversification_benefit: float | None = None
+    equal_risk_scale: float | None = None
+    equal_risk_combined_es: float | None = None
+    suggested_capital: float | None = None
+    suggested_pct: float | None = None
+    recent_before_es: float | None = None
+    recent_after_es: float | None = None
+    recent_windows: int = 0
+
+    @property
+    def window_note(self) -> str | None:
+        return (
+            "Limited history: fewer than 60 two-day windows."
+            if self.windows < MIN_TAIL_WINDOWS
+            else None
+        )
+
+    @property
+    def equal_risk_added_es(self) -> float | None:
+        """Added ES with the candidate scaled to match the current book's ES."""
+        if self.before_es is None or self.equal_risk_combined_es is None:
+            return None
+        return self.equal_risk_combined_es - self.before_es
 
     @property
     def incremental_es(self) -> float | None:
@@ -47,16 +75,23 @@ def effective_bets(matrix: NDArray[np.float64]) -> float:
     return float(matrix.trace() ** 2 / np.square(matrix).sum())
 
 
-def verdict(score: float, name: str) -> str:
+def verdict(score: float) -> str:
     """Classify maximum signed Pearson overlap at 0.3 and 0.6 inclusive."""
     if score >= 0.6:
-        return f"Same bet as {name}"
+        return "Same bet"
     if score >= 0.3:
-        return f"Partly overlaps {name}"
-    return "Diversifies"
+        return "Partly overlaps"
+    return "Different"
 
 
-def portfolio_fit(book: Mapping[str, Sleeve], name: str, candidate: Sleeve, *, as_of: int) -> Fit:
+def portfolio_fit(
+    book: Mapping[str, Sleeve],
+    candidate: Sleeve,
+    *,
+    as_of: int,
+    portfolio_limit: float = 2500,
+    budget_pct: float = 25,
+) -> Fit:
     """Compare equal-window hourly correlation and allocation times compounded 48h returns.
 
     Inputs are end-labelled net hourly returns. Each historical two-day scenario
@@ -66,41 +101,120 @@ def portfolio_fit(book: Mapping[str, Sleeve], name: str, candidate: Sleeve, *, a
     if any(not np.isfinite(capital) or capital <= 0 for capital, _ in sleeves):
         raise ValueError("positive finite allocations required")
     end = as_of // DAY * DAY
+    if not np.isfinite(portfolio_limit) or portfolio_limit <= 0 or not 0 <= budget_pct <= 100:
+        raise ValueError("invalid risk budget")
     daily = []
     dates = []
-    for day in range(end - 29 * DAY, end + 1, DAY):
+    for day in sorted({((t + DAY - 1) // DAY) * DAY for t in candidate[1] if t <= end}):
         times = range(day - DAY + HOUR, day + 1, HOUR)
         if all(all(t in series for t in times) for _, series in sleeves):
             daily.append([[series[t] for _, series in sleeves] for t in times])
             dates.append(day)
     count = len(dates)
-    if count < 30:
-        missing = 30 - count
+    if count < RECENT_DAYS:
+        missing = RECENT_DAYS - count
         unit = "day" if missing == 1 else "days"
-        return Fit(f"Needs {missing} more {unit} of history", count, 0, {})
+        return Fit(
+            f"Needs {missing} more {unit} of history", count, int((np.diff(dates) == DAY).sum()), {}
+        )
     returns = np.asarray(daily)
     if not np.isfinite(returns).all() or np.any(returns < -1):
         raise ValueError("invalid hourly return")
     changes = (1 + returns).prod(axis=1)
     pnl = (changes[:-1] * changes[1:] - 1) * [capital for capital, _ in sleeves]
-    before = var_es(-pnl[:, :-1].sum(axis=1)).es
+    consecutive = np.diff(dates) == DAY
+    pnl = pnl[consecutive]
+    if not len(pnl):
+        return Fit("Needs consecutive days of history", count, 0, {})
+    base_loss = -pnl[:, :-1].sum(axis=1)
+    candidate_loss = -pnl[:, -1]
+    before = var_es(base_loss).es
     after = var_es(-pnl.sum(axis=1)).es
-    hourly = returns.reshape(-1, len(sleeves))
-    if np.any(np.ptp(hourly, axis=0) == 0):
-        return Fit(
-            "Overlap unavailable for flat returns", count, len(pnl), {}, None, None, before, after
-        )
-    corr = np.atleast_2d(np.corrcoef(hourly.T))
-    overlaps = {key: float(corr[-1, i]) for i, key in enumerate(book)}
-    strongest = max(overlaps, key=lambda key: overlaps[key]) if book else ""
-    label = verdict(overlaps[strongest], strongest) if book else f"First strategy: {name}"
-    return Fit(
-        label,
-        count,
-        len(pnl),
-        overlaps,
-        effective_bets(corr[:-1, :-1]) if book else 0.0,
-        effective_bets(corr),
-        before,
-        after,
+    standalone = var_es(candidate_loss).es
+    scale = before / standalone if standalone > 0 else None
+    budget = before + portfolio_limit * budget_pct / 100
+    capital = candidate[0]
+    # The convex ES sublevel set contains zero, so feasible cent amounts form a prefix.
+    low, high = 0, max(1, int(np.ceil(capital * 100)))
+    if standalone > 0:
+        while var_es(base_loss + candidate_loss * (high / 100 / capital)).es <= budget:
+            high *= 2
+    else:
+        # A convex incremental ES with nonpositive asymptotic slope has no finite ceiling.
+        high = 0
+    while low < high:
+        mid = (low + high + 1) // 2
+        if var_es(base_loss + candidate_loss * (mid / 100 / capital)).es <= budget:
+            low = mid
+        else:
+            high = mid - 1
+    recent_days = np.asarray(dates) > end - RECENT_DAYS * DAY
+    recent = np.asarray(dates)[1:][consecutive] > end - (RECENT_DAYS - 1) * DAY
+    hourly = returns[recent_days].reshape(-1, len(sleeves))
+    overlaps: dict[str, float] = {}
+    missing = RECENT_DAYS - int(recent_days.sum())
+    unit = "day" if missing == 1 else "days"
+    label = f"Needs {missing} more {unit} of recent history"
+    before_bets = after_bets = None
+    if missing == 0:
+        label = "Overlap unavailable for flat returns"
+        if not np.any(np.ptp(hourly, axis=0) == 0):
+            corr = np.atleast_2d(np.corrcoef(hourly.T))
+            overlaps = {key: float(corr[-1, i]) for i, key in enumerate(book)}
+            label = verdict(max(overlaps.values())) if book else "First strategy"
+            before_bets = effective_bets(corr[:-1, :-1]) if book else 0.0
+            after_bets = effective_bets(corr)
+    note = (
+        "Larger standalone risk: consider a smaller size"
+        if book and standalone > before
+        else "Standalone risk within baseline"
+        if book
+        else "First allocation"
     )
+    return Fit(
+        overlap_verdict=label,
+        days=count,
+        windows=len(pnl),
+        overlaps=overlaps,
+        before_bets=before_bets,
+        after_bets=after_bets,
+        before_es=before,
+        after_es=after,
+        risk_note=note,
+        standalone_es=standalone,
+        diversification_benefit=1 - after / (before + standalone) if before + standalone else None,
+        equal_risk_scale=scale,
+        equal_risk_combined_es=var_es(base_loss + candidate_loss * scale).es
+        if scale is not None
+        else None,
+        suggested_capital=low / 100 if standalone else None,
+        suggested_pct=low / capital if standalone else None,
+        recent_before_es=var_es(base_loss[recent]).es if recent.any() else None,
+        recent_after_es=var_es((base_loss + candidate_loss)[recent]).es if recent.any() else None,
+        recent_windows=int(recent.sum()),
+    )
+
+
+@dataclass(frozen=True)
+class StrategyShock:
+    day_end: int
+    current_pnl: float
+    candidate_pnl: float
+
+
+def strategy_shock_results(
+    book: Mapping[str, Sleeve], candidate: Sleeve, shock_days: list[int]
+) -> list[StrategyShock]:
+    """Historical shock P&L equals allocated capital times compounded intraday return."""
+    sleeves = [*book.values(), candidate]
+    result = []
+    for day in sorted(set(shock_days)):
+        hours = range(day - DAY + HOUR, day + 1, HOUR)
+        if not all(all(t in series for t in hours) for _, series in sleeves):
+            continue
+        changes = [
+            capital * (float(np.prod([1 + series[t] for t in hours])) - 1)
+            for capital, series in sleeves
+        ]
+        result.append(StrategyShock(day, sum(changes[:-1]), changes[-1]))
+    return result

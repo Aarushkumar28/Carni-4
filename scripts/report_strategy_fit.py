@@ -1,4 +1,4 @@
-"""Compare recorded Marketplace runs on the latest shared 30-day window."""
+"""Compare recorded Marketplace runs on the full shared history."""
 
 import argparse
 import gzip
@@ -28,6 +28,8 @@ def main() -> None:
     parser.add_argument("candidates", nargs="+")
     parser.add_argument("--database", type=Path, default=Path("data/market.db"))
     parser.add_argument("--capital", type=float, default=10000)
+    parser.add_argument("--budget-pct", type=float, default=25)
+    parser.add_argument("--portfolio-limit", type=float, default=2500)
     args = parser.parse_args()
     with closing(sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         runs = [read_run(db, key) for key in [args.baseline, *args.candidates]]
@@ -38,10 +40,23 @@ def main() -> None:
     book = {runs[0]["strategy"]["name"]: sleeves[0]}
     for run, sleeve in zip(runs[1:], sleeves[1:], strict=True):
         name = run["strategy"]["name"]
-        fit = portfolio_fit(book, name, sleeve, as_of=end)
+        fit = portfolio_fit(
+            book,
+            sleeve,
+            as_of=end,
+            budget_pct=args.budget_pct,
+            portfolio_limit=args.portfolio_limit,
+        )
         print(
             json.dumps(
-                dict(candidate=name, as_of=end, incremental_es=fit.incremental_es, **asdict(fit))
+                dict(
+                    candidate=name,
+                    as_of=end,
+                    window_note=fit.window_note,
+                    incremental_es=fit.incremental_es,
+                    equal_risk_added_es=fit.equal_risk_added_es,
+                    **asdict(fit),
+                )
             )
         )
 
