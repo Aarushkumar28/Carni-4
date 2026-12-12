@@ -1,3 +1,4 @@
+import type { StressRow } from "./paper";
 import { request } from "./client";
 import { ONE } from "../constants";
 
@@ -142,6 +143,7 @@ export type BookFit = FitAccount &
         delta_usd: number;
         contracts: number;
         notional: number;
+        stress?: StressRow[];
       }
     | {
         status:

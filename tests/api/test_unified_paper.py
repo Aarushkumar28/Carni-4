@@ -63,6 +63,14 @@ def test_manual_and_strategy_fills_share_one_portfolio(tmp_path: Path) -> None:
         )
         second = client.get("/paper-portfolio/risk").json()
         assert second["report"]["es95"] == check["es_after"] > 0
+        listing = client.get("/paper-portfolio/marketplace-fit").json()["items"]["alpha-trend-btc"]
+        assert listing["snapshot_id"] == second["snapshot_id"]
+        assert listing["es_before"] == second["report"]["es95"]
+        assert abs(sum(listing["contributions"].values()) - listing["es_after"]) < 1e-8
+        assert all(
+            abs(sum(row["strategy_pnl"].values()) - row["pnl_after"]) < 1e-8
+            for row in listing["stress"]
+        )
         assert second["fill_count"] == 1
         assert [p["strategy_id"] for p in second["account"]["positions"]] == ["MANUAL"]
         assert second["account"]["unallocated"] < 40000

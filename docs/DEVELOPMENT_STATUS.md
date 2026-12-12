@@ -150,3 +150,11 @@ The four-area shell has a dark ticker and a warm, light workspace with sans-seri
 The local directory covers four implemented strategies. Public hosting and bootstrapping the deployed dataset are scheduled for the deployment phase. Shared exposure science and the options-versus-trend demo are scheduled for later phases.
 
 `make check` passed with 307 Python tests and 42 frontend tests. Two opt-in Python cases were skipped. Chrome verified the directory sparklines, saved backtest, fit reconciliation and successful simulated subscription on a copy of the paper account.
+
+## AlgoHub redesign · P3 exposure and stress checkpoint
+
+Risk Desk now shows position-based BTC/ETH factor exposures and named overlap. The manual and Marketplace previews show before-and-after P&L across identical spot and volatility shocks, together with expected tail loss from the same paper snapshot. The cross-screen API test checks the shared baseline and projected contributions after a real simulated fill.
+
+The observed BTCUSD dataset produced 14 eligible shock days. BTC trend following had better P&L than the modeled options seller on 9 days. The worst days were −$773.55 for trend and −$322.67 for the options seller. These results do not support a reliable lower-tail ranking for trend. The screen displays both results and the missing options mark/IV limitation. Full options support and the seeded Aman journey remain later work.
+
+A stale frontend/backend pairing can return a Marketplace fit 404. The P3 preview binds the matching API at port 8033 and serves its UI at port 5200. The recorded paper copy and ingested historical database provide the values in the checkpoint screenshots.

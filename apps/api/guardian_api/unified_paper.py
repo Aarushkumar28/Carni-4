@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -15,12 +15,14 @@ from guardian_api.backtest import Account, ExecutionConfig, fill_price
 from guardian_api.contracts import RequestModel
 from guardian_api.desk import Desk, DeskError, identifier
 from guardian_api.historical_paper import PaperDesk, account_view, current_session
+from guardian_api.historical_shocks import dated_shocks
 from guardian_api.market_data import Contract
 from guardian_api.paper_storage import ACCOUNT_ID, LIVE_MODE, STEP, dump
 from guardian_api.strategy_registry import resolve, strategy_ids
 from guardian_risk.context import DEFAULT_HORIZON_DAYS, DEFAULT_K, synthetic_history
-from guardian_risk.ledger import MANUAL_STRATEGY_ID
+from guardian_risk.ledger import MANUAL_STRATEGY_ID, exposure_vectors
 from guardian_risk.models import Instrument, InstrumentKind, MarketState, Position
+from guardian_risk.portfolio_overlap import exposure_pairs, stress_rows
 from guardian_risk.scenarios import ScenarioSet, build_scenarios
 from guardian_risk.snapshot import RiskSnapshot, snapshot
 
@@ -165,6 +167,12 @@ def risk_view(book: PaperBook) -> dict[str, Any]:
         "n_scenarios": result.n_scenarios if result else 0,
         "horizon_days": DEFAULT_HORIZON_DAYS,
         "scenario_source": "seeded_simulated_history_and_stress_grid",
+        "exposures": [asdict(row) for row in exposure_vectors(book.positions, book.market)]
+        if book.market
+        else [],
+        "overlap": [asdict(row) for row in exposure_pairs(book.positions, book.market)]
+        if book.market
+        else [],
     }
 
 
@@ -257,6 +265,10 @@ def preview_order(
         "needs_override": after.report.es95 > book.budget and delta > 0,
         "fill_price": change.fill_price,
         "fee": change.fee,
+        "stress": [
+            asdict(row) for row in stress_rows(book.positions, projected, base.context.market)
+        ],
+        "contributions": after.report.contributions,
     }, change
 
 
@@ -373,6 +385,11 @@ def marketplace_fit(
         "delta_usd": after.report.es95 - base.report.es95,
         "contracts": contracts,
         "notional": contracts * contract.multiplier * mark,
+        "stress": [
+            asdict(row)
+            for row in stress_rows(book.positions, [*book.positions, candidate], book.market)
+        ],
+        "contributions": after.report.contributions,
     }
 
 
@@ -383,6 +400,10 @@ def unified_paper_router(paper: PaperDesk) -> APIRouter:
     def risk() -> dict[str, Any]:
         with paper.store.open() as db:
             return risk_view(read_book(db, int(datetime.now(UTC).timestamp())))
+
+    @routes.get("/historical-shocks")
+    def historical_shocks() -> dict[str, Any]:
+        return dated_shocks(paper.market)
 
     def fit_snapshot() -> tuple[PaperBook, RiskSnapshot | None]:
         with paper.store.open() as db:

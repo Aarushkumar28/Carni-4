@@ -135,6 +135,39 @@ export type ManualIntent = {
   contracts: number;
 };
 
+export type StressRow = {
+  label: string;
+  pnl_before: number;
+  pnl_after: number;
+  strategy_pnl: Record<string, number>;
+};
+
+export type Exposure = {
+  strategy_id: string;
+  by_underlying: Record<
+    string,
+    {
+      dollar_delta: number;
+      dollar_gamma: number;
+      dollar_vega: number;
+      theta: number;
+    }
+  >;
+};
+
+export type HistoricalShocks = {
+  rows: {
+    date: string;
+    spot_return: number;
+    trend_pnl: number;
+    options_pnl: number;
+  }[];
+  capital: number;
+  trend_better_days: number;
+  trend_worst_pnl: number | null;
+  options_worst_pnl: number | null;
+};
+
 export type PaperRisk = {
   snapshot_id: string;
   fill_count: number;
@@ -152,6 +185,14 @@ export type PaperRisk = {
   ladder_level: string | null;
   budget: number;
   horizon_days: number;
+  exposures?: Exposure[];
+  overlap?: {
+    left: string;
+    right: string;
+    overlap: number;
+    short_volatility: boolean;
+    factors?: Record<string, number | null>;
+  }[];
 };
 
 export type ManualCheck = {
@@ -161,6 +202,7 @@ export type ManualCheck = {
   delta_usd: number;
   delta_pct: number | null;
   needs_override: boolean;
+  stress?: StressRow[];
   fill_price: number;
   fee: number;
 };
@@ -185,6 +227,13 @@ export const PAPER_UI = {
 };
 
 export const paperApi = {
+  historicalShocks: (signal?: AbortSignal) =>
+    request<HistoricalShocks>(
+      "/paper-portfolio/historical-shocks",
+      undefined,
+      "GET",
+      signal,
+    ),
   risk: (signal?: AbortSignal) =>
     request<PaperRisk>("/paper-portfolio/risk", undefined, "GET", signal),
   manualPreflight: (body: ManualIntent) =>

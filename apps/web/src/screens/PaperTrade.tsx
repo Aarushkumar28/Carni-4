@@ -1,3 +1,4 @@
+import { ScenarioTable } from "../components/ScenarioTable";
 import { usePaperRisk } from "../api/usePaperRisk";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -305,6 +306,9 @@ export function PaperTrade({
                   digits={PAPER_UI.currencyDigits}
                 />
               </p>
+              {checked.quote.stress && (
+                <ScenarioTable rows={checked.quote.stress} />
+              )}
               {checked.quote.delta_pct != null && (
                 <p>{percent(checked.quote.delta_pct)} change</p>
               )}

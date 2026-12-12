@@ -1,3 +1,4 @@
+import { PortfolioExposure } from "./screens/PortfolioExposure";
 import { usePaperRisk } from "./api/usePaperRisk";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -151,6 +152,7 @@ export default function App() {
           ) : (
             <>
               <PaperRiskPanel />
+              <PortfolioExposure />
               <PaperPortfolio />
               <button onClick={() => go("Marketplace", "instances")}>
                 Manage strategies

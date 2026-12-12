@@ -397,3 +397,11 @@ Use `/paper-portfolio/risk`, `/paper-portfolio/preflight` and `/paper-portfolio/
 `GET /marketplace` adds `dataset_id` and `sparkline` to each saved backtest summary. The latter contains up to 90 persisted `{ts, equity}` marks, including the last close. Existing fields remain compatible.
 
 `GET /paper-portfolio/marketplace-fit` returns default estimates keyed by strategy ID. `POST /paper-portfolio/marketplace-fit` accepts `strategy_id`, `allocated_capital` and optional strategy `config` for an advisory pre-subscription estimate. Both are read-only and labelled simulated. Results include snapshot ID, quoted time, available capital and whether the reservation would fit. When priced, they also include before and after ES95, incremental dollars, limit, lots and notional. Without sufficient inputs the response carries a status and omits the estimates. The subscription endpoint retains atomic capital validation.
+
+### Portfolio exposure and stress evidence (AlgoHub P3)
+
+`GET /paper-portfolio/risk` adds named-by-instance exposure rows and signed geometric overlap. Each row contains delta notional, gamma per 1% spot move, vega per volatility point and daily theta on each asset. Pair results include per-factor cosines and a shared negative-vega flag. A null per-factor score means at least one portfolio has no exposure on that factor.
+
+The manual and Marketplace preflight responses add `stress` and projected Euler ES95 `contributions`. Every stress row uses the same two-day grid for both portfolios and returns signed P&L, including by-strategy P&L for the projected book. The grid is scenario evidence. ES95 still comes from the existing portfolio scenario set and shares its starting snapshot across the Risk Desk and both previews.
+
+`GET /paper-portfolio/historical-shocks` reports a separately dated BTC strategy comparison, including data identity, warm-up, threshold and equal reference notional. It compares simulated strategy P&L over observed Delta India candle moves. It does not change the paper account or price a subscription.

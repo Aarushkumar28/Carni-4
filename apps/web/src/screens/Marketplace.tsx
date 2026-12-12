@@ -1,3 +1,5 @@
+import { ApiError } from "../api/client";
+import { ScenarioTable } from "../components/ScenarioTable";
 import { type FormEvent, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -444,6 +446,7 @@ function SubscriptionForm({
                   </dd>
                 </div>
               </dl>
+              {review.fit.stress && <ScenarioTable rows={review.fit.stress} />}
               <p className="muted">
                 Same two-day scenarios as Risk Desk. This assumes a fresh long
                 entry, regardless of the next signal.
@@ -469,7 +472,14 @@ function SubscriptionForm({
         </div>
       )}
       {validation && <p role="alert">{validation}</p>}
-      {error != null && <ActionError error={error} />}
+      {error instanceof ApiError && error.code === "http_404" ? (
+        <p role="alert">
+          The connected Guardian API does not have the Marketplace fit route.
+          Open the P3 preview with its matching API.
+        </p>
+      ) : (
+        error != null && <ActionError error={error} />
+      )}
       {confirmation && <p role="status">{confirmation}</p>}
     </section>
   );
