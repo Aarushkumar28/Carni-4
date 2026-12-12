@@ -16,7 +16,7 @@ import {
   type Metrics,
 } from "../api/marketplace";
 import { usePaperRisk } from "../api/usePaperRisk";
-import { paperApi, PAPER_QUERY, PAPER_UI } from "../api/paper";
+import { paperApi, PAPER_QUERY } from "../api/paper";
 import { ActionError, Failure, Loading } from "../components/DeskUI";
 import { EquityCurve } from "../components/EquityCurve";
 import { ONE, PERCENT, TIME_UNITS, ZERO } from "../constants";
@@ -294,6 +294,16 @@ function FitChip({ fit }: { fit: BookFit }) {
   );
 }
 
+function useSubscriptionFit(id: string) {
+  const risk = usePaperRisk();
+  return useQuery({
+    queryKey: [...PAPER_QUERY, "subscription-fit", id, risk.data?.snapshot_id],
+    queryFn: () => marketplace.subscriptionFit(id),
+    enabled: !!risk.data?.snapshot_id,
+    staleTime: Infinity,
+  });
+}
+
 function SubscriptionForm({
   id,
   defaults,
@@ -301,6 +311,9 @@ function SubscriptionForm({
   id: string;
   defaults: BacktestConfig;
 }) {
+  const history = useSubscriptionFit(id);
+  const fitResult = history.data?.available ? history.data : undefined;
+  const [editedCapital, setEditedCapital] = useState<string>();
   const queries = useQueryClient();
   const risk = usePaperRisk();
   const [error, setError] = useState<unknown>(null);
@@ -376,6 +389,97 @@ function SubscriptionForm({
   return (
     <section className="panel" aria-labelledby="subscription-title">
       <h3 id="subscription-title">Check before subscribing</h3>
+      {history.data && !history.data.available && (
+        <p>
+          Run matching backtests for this strategy and your subscribed
+          strategies to estimate historical fit.
+        </p>
+      )}
+      {fitResult && (
+        <div>
+          <strong>{fitResult.overlap_verdict}</strong>
+          <p>{fitResult.risk_note}</p>
+          {fitResult.suggested_capital != null && (
+            <p>
+              Risk-based maximum: {currency.format(fitResult.suggested_capital)}{" "}
+              ({number(fitResult.suggested_pct ?? ZERO)}% of default). Added
+              loss budget: {fitResult.budget_pct}% of portfolio limit.
+            </p>
+          )}
+          <details>
+            <summary>Historical strategy risk at default size</summary>
+            {fitResult.before_bets != null && fitResult.after_bets != null && (
+              <p>
+                Effective bets {number(fitResult.before_bets)} of{" "}
+                {fitResult.strategy_count} → {number(fitResult.after_bets)} of{" "}
+                {fitResult.strategy_count + ONE}
+              </p>
+            )}
+            {Object.entries(fitResult.overlaps ?? {}).map(([name, score]) => (
+              <p key={name}>
+                Return correlation with {name} {number(score)}
+              </p>
+            ))}
+            <p>
+              Subscribed strategy allocations · recorded through{" "}
+              {timestamp(fitResult.end)} · simulated two-day tail loss ·{" "}
+              {fitResult.windows} windows
+            </p>
+            {fitResult.standalone_es != null && (
+              <p>
+                Candidate alone {currency.format(fitResult.standalone_es)} ·
+                Current {currency.format(fitResult.before_es!)} · Combined{" "}
+                {currency.format(fitResult.after_es!)}
+              </p>
+            )}
+            {fitResult.diversification_benefit != null && (
+              <p>
+                Diversification benefit{" "}
+                {number(PERCENT * fitResult.diversification_benefit)}%
+              </p>
+            )}
+            {fitResult.equal_risk_combined_es != null && (
+              <p>
+                Equal-risk combined loss{" "}
+                {currency.format(fitResult.equal_risk_combined_es)}
+                {" · "}Extra loss{" "}
+                {currency.format(fitResult.equal_risk_added_es ?? ZERO)}
+              </p>
+            )}
+            {fitResult.recent_after_es != null && (
+              <p>
+                Recent loss{" "}
+                {currency.format(fitResult.recent_before_es ?? ZERO)} →{" "}
+                {currency.format(fitResult.recent_after_es)} ·{" "}
+                {fitResult.recent_windows} windows
+              </p>
+            )}
+            {fitResult.after_bets == null && (
+              <>
+                <h4>Recorded BTC shock days</h4>
+                {fitResult.shock_days?.length ? (
+                  <ul>
+                    {fitResult.shock_days.map((row) => (
+                      <li key={row.day_end}>
+                        Day ending {timestamp(row.day_end)} · current strategies{" "}
+                        {currency.format(row.current_pnl)}
+                        {" · "}candidate {currency.format(row.candidate_pnl)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No complete shared shock days in these recordings.</p>
+                )}
+              </>
+            )}
+            {fitResult.window_note && <p>{fitResult.window_note}</p>}
+            {fitResult.recent_window_note && (
+              <p>{fitResult.recent_window_note}</p>
+            )}
+          </details>
+        </div>
+      )}
+
       <form
         onSubmit={(event) => void check(event)}
         onChange={() => {
@@ -394,7 +498,12 @@ function SubscriptionForm({
                 type="number"
                 min={ONE}
                 step={MARKET_UI.hundredth}
-                defaultValue={defaults.initial_capital}
+                value={
+                  editedCapital ??
+                  fitResult?.subscribe_capital ??
+                  defaults.initial_capital
+                }
+                onChange={(event) => setEditedCapital(event.target.value)}
                 required
               />
             </label>
@@ -726,14 +835,6 @@ export function Marketplace({
     queryKey: ["marketplace"],
     queryFn: ({ signal }) => marketplace.catalogue(signal),
   });
-  const risk = usePaperRisk();
-  const snapshotId = risk.data?.snapshot_id;
-  const fits = useQuery({
-    queryKey: [...PAPER_QUERY, "marketplace-fit", snapshotId],
-    queryFn: ({ signal }) => marketplace.fits(signal),
-    enabled: !selected && !!snapshotId && !risk.error,
-    refetchInterval: PAPER_UI.riskPollMs,
-  });
   if (selected)
     return (
       <>
@@ -754,8 +855,8 @@ export function Marketplace({
         <div>
           <h3>Strategy directory</h3>
           <p className="muted">
-            Simulated execution on observed Delta India candles. Fit shows a
-            hypothetical opening at each strategy’s default size.
+            Simulated execution on observed Delta India candles. Fit compares
+            recorded strategy returns with your subscribed strategies.
           </p>
         </div>
       </div>
@@ -822,14 +923,7 @@ export function Marketplace({
                     : "—"}
                 </td>
                 <td>
-                  <MarketplaceFitCell
-                    fit={
-                      fits.error || risk.error
-                        ? undefined
-                        : fits.data?.items[item.strategy_id]
-                    }
-                    loading={risk.isPending || fits.isFetching}
-                  />
+                  <MarketplaceFitCell id={item.strategy_id} />
                 </td>
                 <td>
                   <button
@@ -858,23 +952,18 @@ export function Marketplace({
   );
 }
 
-function MarketplaceFitCell({
-  fit,
-  loading,
-}: {
-  fit?: BookFit;
-  loading: boolean;
-}) {
-  if (fit)
+function MarketplaceFitCell({ id }: { id: string }) {
+  const history = useSubscriptionFit(id);
+  if (!history.data?.available)
     return (
-      <>
-        <FitChip fit={fit} />
-        <small>{currency.format(fit.allocated_capital)} paper capital</small>
-      </>
+      <span>
+        {history.isPending ? "Checking history…" : "History unavailable"}
+      </span>
     );
   return (
-    <span className="muted">
-      {loading ? "Checking fit…" : "Open a strategy to check fit"}
-    </span>
+    <>
+      <span className="fit-chip">{history.data.overlap_verdict}</span>
+      <small>{history.data.risk_note}</small>
+    </>
   );
 }

@@ -405,3 +405,15 @@ Use `/paper-portfolio/risk`, `/paper-portfolio/preflight` and `/paper-portfolio/
 The manual and Marketplace preflight responses add `stress` and projected Euler ES95 `contributions`. Every stress row uses the same two-day grid for both portfolios and returns signed P&L, including by-strategy P&L for the projected book. The grid is scenario evidence. ES95 still comes from the existing portfolio scenario set and shares its starting snapshot across the Risk Desk and both previews.
 
 `GET /paper-portfolio/historical-shocks` reports a separately dated BTC strategy comparison, including data identity, warm-up, threshold and equal reference notional. It compares simulated strategy P&L over observed Delta India candle moves. It does not change the paper account or price a subscription.
+
+### Historical subscription fit
+
+`GET /paper-portfolio/subscription-fit/{strategy_id}` returns the historical
+overlap verdict and separate standalone risk note using the candidate's default
+configuration and the current unreleased paper subscriptions. Results include
+full and recent two-day window counts, current and combined ES95, standalone
+candidate ES95, diversification benefit, equal-risk scale and added ES95, and
+the configured added-loss budget. The suggested percentage is expressed in
+percentage points of default capital. `subscribe_capital` also reflects the
+available paper cash. The response is marked simulated and reports
+`available: false` when it cannot match the recorded strategy runs.

@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     perp_lot_step: Decimal = Field(
         default=Decimal("0.001"), gt=0, validation_alias="GUARDIAN_PERP_LOT_STEP"
     )
+    fit_budget_pct: float = Field(default=25, ge=0, le=100)
     pct_min_base: float = Field(default=500, ge=0, validation_alias="GUARDIAN_PCT_MIN_BASE")
 
     @field_validator(

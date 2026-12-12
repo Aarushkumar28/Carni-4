@@ -88,6 +88,25 @@ function network(reject: boolean) {
     if (path === "/api/marketplace/alpha-trend-btc") return response(detail);
     if (path === "/api/paper-portfolio/risk")
       return response({ simulated: true, snapshot_id: "book" });
+    if (path.includes("/subscription-fit/"))
+      return response({
+        simulated: true,
+        available: true,
+        overlap_verdict: "Different",
+        equal_risk_added_es: 75,
+        equal_risk_combined_es: 175,
+        after_bets: 1.98,
+        before_bets: 1,
+        strategy_count: 1,
+        risk_note: "Standalone risk within baseline",
+        suggested_capital: 7000,
+        suggested_pct: 70,
+        subscribe_capital: 7000,
+        budget_pct: 25,
+        windows: 178,
+        recent_windows: 29,
+        end: 1796947200,
+      });
     if (path.endsWith("/marketplace-fit")) {
       const input = init?.body
         ? JSON.parse(String(init.body))
@@ -211,10 +230,18 @@ it("validates configuration and explains failed API runs without showing results
 it("subscribes using backend-reserved capital and reports insufficient capital", async () => {
   const fetch = network(false);
   mount();
+  expect(await screen.findByText("Different")).toBeTruthy();
+  expect(screen.getByText("Standalone risk within baseline")).toBeTruthy();
   fireEvent.click(
     await screen.findByRole("button", { name: "View strategy AlphaTrend BTC" }),
   );
   const capital = await screen.findByLabelText("Paper capital (USD)");
+  await screen.findByText(/Risk-based maximum/);
+  expect(screen.getByText("Different")).toBeTruthy();
+  expect(
+    screen.getByText(/Equal-risk combined loss.*Extra loss.*75/),
+  ).toBeTruthy();
+  expect((capital as HTMLInputElement).value).toBe("7000");
   expect(screen.queryByRole("button", { name: /^Subscribe$/ })).toBeNull();
   fireEvent.change(capital, { target: { value: "50001" } });
   fireEvent.click(

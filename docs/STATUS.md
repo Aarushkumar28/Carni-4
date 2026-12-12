@@ -737,3 +737,12 @@ claim is made that a subsequent final notification was sent. P3/P4 were not star
 The review loop completed: scoped proposal -> implementation -> failing/passing
 tests -> measured evidence -> reviewer feedback -> corrected assumptions/freeze.
 No further market/strategy calibration or risk changes were made.
+
+## Guardian full build checkpoint P1b
+
+Historical portfolio fit is available in the Marketplace directory and subscription
+form. It shows overlap separately from standalone risk, with full and recent
+history, an equal-risk comparison, and a default size based on the added-loss budget.
+
+The next checkpoint is P2, covering the demo clock, seeded account, INR display,
+and additional Marketplace strategies.

@@ -19,6 +19,7 @@ from guardian_api.historical_shocks import dated_shocks
 from guardian_api.market_data import Contract
 from guardian_api.paper_storage import ACCOUNT_ID, LIVE_MODE, STEP, dump
 from guardian_api.strategy_registry import resolve, strategy_ids
+from guardian_api.subscription_fit import subscription_fit
 from guardian_risk.context import DEFAULT_HORIZON_DAYS, DEFAULT_K, synthetic_history
 from guardian_risk.ledger import MANUAL_STRATEGY_ID, exposure_vectors
 from guardian_risk.models import Instrument, InstrumentKind, MarketState, Position
@@ -393,7 +394,7 @@ def marketplace_fit(
     }
 
 
-def unified_paper_router(paper: PaperDesk) -> APIRouter:
+def unified_paper_router(paper: PaperDesk, fit_budget_pct: float) -> APIRouter:
     routes = APIRouter(prefix="/paper-portfolio", tags=["Unified paper portfolio"])
 
     @routes.get("/risk")
@@ -410,6 +411,17 @@ def unified_paper_router(paper: PaperDesk) -> APIRouter:
             book = read_book(db, int(datetime.now(UTC).timestamp()))
         base = assess(book, book.positions) if book.market and not book.unavailable else None
         return book, base
+
+    @routes.get("/subscription-fit/{strategy_id}")
+    def recorded_fit(strategy_id: str) -> dict[str, Any]:
+        with paper.store.open() as db:
+            book = read_book(db, int(datetime.now(UTC).timestamp()))
+        result = subscription_fit(paper, strategy_id, book.budget, fit_budget_pct)
+        if result.get("available") and result["before_es"] is not None:
+            ceiling = result["suggested_capital"]
+            cash = int(float(book.account["unallocated"]) * 100) / 100
+            result["subscribe_capital"] = cash if ceiling is None else min(cash, ceiling)
+        return result
 
     @routes.get("/marketplace-fit")
     def marketplace_fit_defaults() -> dict[str, Any]:

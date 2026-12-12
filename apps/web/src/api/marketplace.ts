@@ -157,6 +157,43 @@ export type BookFit = FitAccount &
   );
 
 export const marketplace = {
+  subscriptionFit: (id: string) =>
+    request<{
+      available: boolean;
+      overlap_verdict: string;
+      overlaps: Record<string, number>;
+      before_bets: number | null;
+      after_bets: number | null;
+      strategy_count: number;
+      shock_days: {
+        day_end: number;
+        current_pnl: number;
+        candidate_pnl: number;
+      }[];
+      equal_risk_scale: number | null;
+      equal_risk_added_es: number | null;
+      risk_note: string | null;
+      suggested_capital: number | null;
+      suggested_pct: number | null;
+      subscribe_capital?: number;
+      standalone_es: number | null;
+      diversification_benefit: number | null;
+      equal_risk_combined_es: number | null;
+      before_es: number | null;
+      after_es: number | null;
+      recent_before_es: number | null;
+      recent_after_es: number | null;
+      windows: number;
+      recent_windows: number;
+      recent_window_note: string | null;
+      window_note: string | null;
+      budget_pct: number;
+      end: number;
+    }>(
+      `/paper-portfolio/subscription-fit/${encodeURIComponent(id)}`,
+      undefined,
+      "GET",
+    ),
   fits: (signal?: AbortSignal) =>
     request<{ items: Record<string, BookFit> }>(
       "/paper-portfolio/marketplace-fit",

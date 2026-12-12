@@ -164,7 +164,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
     application.include_router(live_paper_router(live_feed))
     application.include_router(trading_bot_router(paper))
     application.include_router(intelligence_router(paper))
-    application.include_router(unified_paper_router(paper))
+    application.include_router(unified_paper_router(paper, resolved.fit_budget_pct))
     application.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origins,
