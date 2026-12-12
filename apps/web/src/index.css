@@ -1,25 +1,25 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light;
-  --paper: #f7f6f1;
-  --panel: #fffefa;
-  --wash: #eeede7;
-  --ink: #1c2125;
-  --muted: #555e65;
-  --line: #d8d8d0;
-  --line-strong: #adada4;
-  --accent: #a93425;
-  --accent-wash: #f7e9e3;
-  --blue: #284c72;
-  --blue-wash: #e9eff4;
-  --positive: #23624c;
-  --positive-wash: #e8f0e9;
-  --warning: #754d15;
-  --warning-wash: #f6efdd;
-  --negative: #962e2c;
-  --negative-wash: #f7e8e3;
-  --serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  color-scheme: dark;
+  --paper: #10151d;
+  --panel: #18202b;
+  --wash: #222d3a;
+  --ink: #edf2f8;
+  --muted: #a9b6c8;
+  --line: #303c4d;
+  --line-strong: #46576b;
+  --accent: #83b9ff;
+  --accent-wash: #213349;
+  --blue: #a1c8ff;
+  --blue-wash: #233750;
+  --positive: #82dbaf;
+  --positive-wash: #19372e;
+  --warning: #f3c471;
+  --warning-wash: #392e1b;
+  --negative: #ffa19f;
+  --negative-wash: #452d35;
+  --serif: ui-sans-serif, system-ui, sans-serif;
   font:
     15px/1.5 ui-sans-serif,
     system-ui,
@@ -566,7 +566,7 @@ tbody tr:last-child > * {
 }
 
 tbody tr:hover {
-  background: #f6f5ef;
+  background: #202d3e;
 }
 
 small {
@@ -656,8 +656,8 @@ button.primary {
 }
 
 button.primary:hover:not(:disabled) {
-  background: #3e4448;
-  border-color: #3e4448;
+  background: #a1c8ff;
+  border-color: #a1c8ff;
 }
 
 button.danger {
@@ -1124,4 +1124,156 @@ footer {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.terminal {
+  font-variant-numeric: tabular-nums;
+}
+.terminal > header {
+  padding: 0.8rem clamp(1rem, 4vw, 4rem);
+  border-top: 0;
+  flex-wrap: wrap;
+}
+.terminal .brand-mark {
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 0.45rem;
+  font: 800 1.2rem system-ui;
+  background: #8cbfff;
+  color: #10151d;
+}
+.terminal .brand h1 {
+  font: 700 1.3rem system-ui;
+  letter-spacing: -0.04em;
+}
+.ticker,
+.account-actions,
+.subnav,
+.area-title {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.ticker {
+  margin-right: auto;
+  gap: 1.4rem;
+}
+.ticker small {
+  font-size: 0.65rem;
+  letter-spacing: 0.09em;
+  margin: 0;
+}
+.ticker b {
+  font-size: 0.9rem;
+}
+.source,
+.provenance summary {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  padding: 0.2rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+}
+.provenance {
+  position: relative;
+}
+.provenance summary {
+  cursor: pointer;
+}
+.provenance > div {
+  position: absolute;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  z-index: 5;
+  width: min(19rem, 80vw);
+  padding: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+}
+.terminal > nav {
+  display: flex;
+  gap: 1.25rem;
+  overflow-x: auto;
+  padding: 0 clamp(1rem, 4vw, 4rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.terminal > nav button {
+  white-space: nowrap;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0.75rem 0.2rem;
+}
+.terminal > nav button[aria-current="page"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.terminal main {
+  margin: 0 auto;
+  width: min(100%, 92rem);
+}
+.area-title {
+  justify-content: space-between;
+  margin: 0 0 1.2rem;
+}
+.area-title h2 {
+  margin: 0;
+  font-size: 1.9rem;
+  letter-spacing: -0.04em;
+}
+.terminal h3 {
+  font-size: 1.08rem;
+}
+.terminal .panel {
+  margin-bottom: 1rem;
+  padding: 1.15rem;
+}
+.terminal .risk-lead .big-number {
+  color: var(--ink);
+}
+.terminal th,
+.terminal td {
+  padding: 0.55rem 0.65rem;
+}
+.terminal .tv-lightweight-charts td {
+  padding: 0;
+}
+.terminal thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+.terminal .subnav {
+  margin-bottom: 1rem;
+}
+.terminal .chip.green {
+  color: var(--blue);
+  background: var(--blue-wash);
+}
+@media (max-width: 650px) {
+  .ticker {
+    order: 3;
+    width: 100%;
+  }
+  .provenance > div {
+    right: auto;
+    left: -5rem;
+  }
+  .terminal > nav {
+    gap: 0.75rem;
+  }
+}
+.terminal > header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+.terminal .state[aria-busy="true"] {
+  background: linear-gradient(90deg, var(--panel), var(--wash), var(--panel));
+  min-height: 4rem;
 }

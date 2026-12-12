@@ -134,3 +134,9 @@ Guardian still exposes the R2 replay risk desk, approval safeguards and manual s
 Backtest execution supports BTCUSD linear perps, long and flat, on a contiguous local historical dataset. Fees and slippage are modeled. Funding, quotes, exchange margin/liquidation, live bar finalization/reconnect and official marketplace listings are outside this measured run. The stored history is local. Run the documented importer to reproduce it elsewhere.
 
 The approved Phase 2 brief prioritized marketplace operations and historical paper execution before the Custom Trading Bot builder.
+
+## AlgoHub redesign · P1 local checkpoint
+
+The local frontend now opens on Risk Desk with four primary areas. Marketplace contains strategy subscriptions and session management. Trading Bot retains the rule editor. Activity provides audit and enforcement controls. The top bar reads the paper portfolio’s own observed BTC and ETH marks, labels the session source and provides a Paper disclosure and a persistent kill-switch shortcut. The paper feed supplies no options IV. All accounting and risk amounts remain in USD.
+
+This checkpoint changes presentation and navigation only. The four-area shell supersedes the earlier sixteen-screen walkthrough. Existing HTTP contracts and risk formulas are preserved. Marketplace performance and fit are P2, shared exposure and scenario science are P3, the Aman risk and bot workflows are P4, and intervention automation, data fallback and deployment are P5.

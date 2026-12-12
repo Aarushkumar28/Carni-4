@@ -1,276 +1,58 @@
-import { Trade } from "./screens/Trade";
-import { lazy, Suspense, useState } from "react";
+import { usePaperRisk } from "./api/usePaperRisk";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { areas, type Area } from "./screens";
 import { api } from "./api/client";
-import { useHealth, useRead, useStream } from "./api/hooks";
-import { Footer } from "./components/Footer";
-import { ReplayBar } from "./components/ReplayBar";
-import { SimulatedBadge } from "./components/SimulatedBadge";
-import { Failure, Loading } from "./components/DeskUI";
-import { findScreen, type ScreenId } from "./screens";
-import { Overview } from "./screens/Overview";
-import { Collision } from "./screens/Collision";
-import { PreviewScreen } from "./screens/Preview";
-import { Inbox } from "./screens/Inbox";
-import { BudgetScreen } from "./screens/Budget";
-import { Audit } from "./screens/Audit";
-import { SettingsScreen } from "./screens/Settings";
-import { utc } from "./format";
-import { Compare } from "./screens/Compare";
+import { PAPER_UI } from "./api/paper";
+import { Marketplace } from "./screens/Marketplace";
+import { TradingBot } from "./screens/TradingBot";
+import { Intelligence } from "./screens/Intelligence";
 import type { CompareSeed } from "./api/intelligence";
-const PaperTrade = lazy(() =>
-  import("./screens/PaperTrade").then((m) => ({ default: m.PaperTrade })),
-);
-const PaperRiskPanel = lazy(() =>
-  import("./screens/PaperTrade").then((m) => ({ default: m.PaperRiskPanel })),
-);
-const TradingBot = lazy(() =>
-  import("./screens/TradingBot").then((module) => ({
-    default: module.TradingBot,
-  })),
-);
-const Intelligence = lazy(() =>
-  import("./screens/Intelligence").then((module) => ({
-    default: module.Intelligence,
-  })),
-);
-const Marketplace = lazy(() =>
-  import("./screens/Marketplace").then((module) => ({
-    default: module.Marketplace,
-  })),
-);
-const MyStrategies = lazy(() =>
-  import("./screens/HistoricalPaper").then((module) => ({
-    default: module.MyStrategies,
-  })),
-);
-const PaperPortfolio = lazy(() =>
-  import("./screens/HistoricalPaper").then((module) => ({
-    default: module.PaperPortfolio,
-  })),
-);
+import { MyStrategies, PaperPortfolio } from "./screens/HistoricalPaper";
+import { PaperRiskPanel, PaperTrade } from "./screens/PaperTrade";
+import { SettingsScreen } from "./screens/Settings";
+import { Audit } from "./screens/Audit";
+import { Failure, Loading } from "./components/DeskUI";
+import { money, utc } from "./format";
+import { ONE, TIME_UNITS } from "./constants";
 
-const paperScreens: ScreenId[] = [
-  "paper-portfolio",
-  "paper-trade",
-  "intelligence",
-  "my-strategies",
-  "marketplace",
-  "trading-bot",
-];
-const navigation: { label: string; screens: ScreenId[] }[] = [
-  { label: "Paper account", screens: paperScreens },
-  {
-    label: "Synthetic replay",
-    screens: [
-      "stress-lab",
-      "overview",
-      "trade",
-      "collision",
-      "preview",
-      "budget",
-      "inbox",
-      "audit",
-      "compare",
-    ],
-  },
-  { label: "Controls", screens: ["settings"] },
-];
-
-function Desk() {
-  const [screenId, setScreenId] = useState<ScreenId>("overview");
-  const [comparison, setComparison] = useState<CompareSeed | undefined>();
-  function compare(seed: CompareSeed) {
-    setComparison(seed);
-    setScreenId("intelligence");
-  }
-  const replay = useRead(["desk", "replay"], api.replay);
-  const settings = useRead(["desk", "settings"], api.settings);
-  const stream = useStream(true);
-  if (replay.isPending || settings.isPending) return <Loading />;
-  if (replay.error || settings.error)
-    return (
-      <Failure
-        error={replay.error ?? settings.error}
-        retry={() => {
-          void replay.refetch();
-          void settings.refetch();
-        }}
-      />
-    );
-  const historical = paperScreens.includes(screenId);
-  const active = findScreen(screenId);
-  const history =
-    stream.state.runId === replay.data.run_id ? stream.state.history : [];
-  return (
-    <div className="desk-layout">
-      <nav aria-label="Primary">
-        {navigation.map((group) => (
-          <div
-            className="nav-group"
-            role="group"
-            aria-label={group.label}
-            key={group.label}
-          >
-            <p className="nav-label" aria-hidden="true">
-              {group.label}
-            </p>
-            {group.screens.map((id) => (
-              <button
-                key={id}
-                aria-current={id === screenId ? "page" : undefined}
-                onClick={() => setScreenId(id)}
-              >
-                {findScreen(id).label}
-              </button>
-            ))}
-          </div>
-        ))}
-      </nav>
-      <main
-        id="main"
-        data-stale={!historical && stream.stale}
-        aria-describedby={historical ? undefined : "data-freshness"}
-      >
-        <div className="page-heading">
-          <div>
-            <p className="view-label">
-              {historical
-                ? "Paper account"
-                : screenId === "settings"
-                  ? "Controls"
-                  : "Synthetic replay"}
-            </p>
-            <h2>{active.title}</h2>
-            <p className="muted">{active.description}</p>
-          </div>
-        </div>
-        {!historical && (
-          <section
-            className="replay-status"
-            aria-label="Legacy synthetic replay account"
-          >
-            <div className="connection">
-              <span
-                className={
-                  stream.status === "Connected" ? "positive" : "warning"
-                }
-                role="status"
-              >
-                Stream: {stream.status}
-              </span>
-              <span
-                className={settings.data.kill_switch ? "negative" : "muted"}
-              >
-                Kill switch {settings.data.kill_switch ? "ON" : "off"}
-              </span>
-              <p
-                id="data-freshness"
-                role="status"
-                className={`freshness ${stream.stale ? "amber" : "muted"}`}
-              >
-                {stream.stale
-                  ? "All live figures are stale."
-                  : "Live data synchronized."}{" "}
-                Last verified update:{" "}
-                {stream.lastReceivedAt
-                  ? utc(stream.lastReceivedAt)
-                  : "not yet received"}
-                .
-              </p>
-            </div>
-            {settings.data.kill_switch && (
-              <div role="status" className="kill-banner">
-                Kill switch ON · approvals blocked · Gate vetoes every signal
-              </div>
-            )}
-            {stream.notice && (
-              <p role="status" className="notice amber">
-                {stream.notice}
-              </p>
-            )}
-            <details className="demo-drawer">
-              <summary>Demo controls</summary>
-              <ReplayBar
-                key={replay.data.run_id}
-                replay={replay.data}
-                history={history}
-              />
-            </details>
-          </section>
-        )}
-        {screenId === "marketplace" ? (
-          <Suspense fallback={<Loading />}>
-            <Marketplace
-              onCompare={(id) => compare({ id, mode: "backtest" })}
-            />
-          </Suspense>
-        ) : screenId === "trading-bot" ? (
-          <Suspense fallback={<Loading />}>
-            <TradingBot onCompare={(id) => compare({ id, mode: "backtest" })} />
-          </Suspense>
-        ) : screenId === "intelligence" ? (
-          <Suspense fallback={<Loading />}>
-            <PaperRiskPanel />
-            <Intelligence
-              key={
-                comparison
-                  ? `${comparison.id}:${comparison.otherId ?? ""}`
-                  : "direct"
-              }
-              seed={comparison}
-            />
-          </Suspense>
-        ) : screenId === "my-strategies" ? (
-          <Suspense fallback={<Loading />}>
-            <MyStrategies
-              onCompare={(id, otherId, mode) => compare({ id, otherId, mode })}
-            />
-          </Suspense>
-        ) : screenId === "paper-portfolio" ? (
-          <Suspense fallback={<Loading />}>
-            <PaperPortfolio />
-          </Suspense>
-        ) : screenId === "paper-trade" ? (
-          <Suspense fallback={<Loading />}>
-            <PaperTrade
-              kill={settings.data.kill_switch}
-              openStrategies={() => setScreenId("my-strategies")}
-            />
-          </Suspense>
-        ) : screenId === "stress-lab" ? (
-          <Overview history={history} />
-        ) : screenId === "trade" ? (
-          <Trade
-            key={replay.data.run_id}
-            replay={replay.data}
-            kill={settings.data.kill_switch}
-          />
-        ) : screenId === "overview" ? (
-          <Overview history={history} />
-        ) : screenId === "collision" ? (
-          <Collision replay={replay.data} />
-        ) : screenId === "preview" ? (
-          <PreviewScreen replay={replay.data} />
-        ) : screenId === "inbox" ? (
-          <Inbox key={replay.data.run_id} kill={settings.data.kill_switch} />
-        ) : screenId === "budget" ? (
-          <BudgetScreen replay={replay.data} />
-        ) : screenId === "audit" ? (
-          <Audit />
-        ) : screenId === "settings" ? (
-          <SettingsScreen settings={settings.data} />
-        ) : (
-          <Compare />
-        )}
-      </main>
-    </div>
-  );
-}
 export default function App() {
-  const health = useHealth();
+  const [area, setArea] = useState<Area>("Risk Desk");
+  const [view, setView] = useState("");
+  const [seed, setSeed] = useState<CompareSeed>();
+  const risk = usePaperRisk();
+  const settings = useQuery({
+    queryKey: ["desk", "settings"],
+    queryFn: ({ signal }) => api.settings(signal),
+    refetchInterval: PAPER_UI.riskPollMs,
+  });
+  const book = risk.error ? undefined : risk.data;
+  const mode = book?.account.execution_mode;
+  const source = !book?.market_as_of
+    ? "Awaiting prices"
+    : mode === "historical_paper_replay"
+      ? "Recorded"
+      : book.quote_status
+        ? "Last observed"
+        : "Live";
+  function go(next: Area, subview = "") {
+    setArea(next);
+    setView(subview);
+  }
+  function compare(id: string) {
+    setSeed({ id, mode: "backtest" });
+    go("Risk Desk", "compare");
+  }
+  const settingsPanel = settings.error ? (
+    <Failure error={settings.error} retry={() => void settings.refetch()} />
+  ) : settings.data ? (
+    <SettingsScreen settings={settings.data} />
+  ) : (
+    <Loading />
+  );
   return (
-    <div className="app">
-      <a href="#main" className="skip-link">
+    <div className="app terminal">
+      <a className="skip-link" href="#main">
         Skip to content
       </a>
       <header>
@@ -278,29 +60,152 @@ export default function App() {
           <span className="brand-mark" aria-hidden="true">
             G
           </span>
-          <div>
-            <h1>Guardian</h1>
-            <p>Portfolio risk desk</p>
-          </div>
+          <h1>Guardian</h1>
         </div>
-        <SimulatedBadge />
+        <div className="ticker" aria-label="Market readings">
+          {(["BTCUSD", "ETHUSD"] as const).map((symbol) => (
+            <span key={symbol}>
+              <small>{symbol}</small>
+              <b>
+                {book?.quotes[symbol] != null
+                  ? money(book.quotes[symbol]!, PAPER_UI.currencyDigits)
+                  : "—"}
+              </b>
+            </span>
+          ))}
+          <span title="Options implied volatility is unavailable from the current candle feed">
+            <small>IV</small>
+            <b>Unavailable</b>
+          </span>
+          <span className="source">{source}</span>
+        </div>
+        <div className="account-actions">
+          <details className="provenance">
+            <summary>Paper</summary>
+            <div>
+              <strong>Paper account</strong>
+              <p>
+                Trades are simulated. No real orders are sent. Marketplace
+                creators are demo creators. Not financial advice.
+              </p>
+              <p>
+                BTC and ETH use finalized Delta India candles from this
+                account’s session. Risk uses simulated two-day scenarios. The
+                feed supplies no option IV.
+              </p>
+              {book?.market_as_of && (
+                <p>
+                  Prices as of{" "}
+                  {utc(
+                    new Date(
+                      book.market_as_of * TIME_UNITS.millisecondsPerSecond,
+                    ).toISOString(),
+                  )}
+                </p>
+              )}
+            </div>
+          </details>
+          <button onClick={() => go("Activity", "settings")}>
+            Kill switch:{" "}
+            {settings.data && !settings.error
+              ? settings.data.kill_switch
+                ? "ON"
+                : "off"
+              : "unknown"}
+          </button>
+        </div>
       </header>
-      {health.error ? (
-        <main id="main">
-          <Failure error={health.error} retry={() => void health.refetch()} />
-        </main>
-      ) : health.isPending || !health.data.warm ? (
-        <main id="main" className="warming">
-          <h2>Warming up</h2>
-          <p role="status">
-            Waiting for the frozen replay’s risk contexts. Readiness is checked
-            automatically.
-          </p>
-        </main>
-      ) : (
-        <Desk />
-      )}
-      <Footer />
+      <nav aria-label="Primary">
+        {areas.map((item) => (
+          <button
+            key={item}
+            aria-current={area === item ? "page" : undefined}
+            onClick={() => go(item)}
+          >
+            {item}
+          </button>
+        ))}
+      </nav>
+      <main id="main" tabIndex={-ONE}>
+        <div className="area-title">
+          <h2>{area}</h2>
+          {area === "Risk Desk" && (
+            <button
+              className="primary"
+              onClick={() => setView(view === "trade" ? "" : "trade")}
+            >
+              {view === "trade" ? "Close preview" : "Preview a trade"}
+            </button>
+          )}
+        </div>
+        {area === "Risk Desk" &&
+          (view === "compare" ? (
+            <Intelligence seed={seed} />
+          ) : view === "trade" ? (
+            <PaperTrade
+              kill={
+                settings.isError || !settings.data || settings.data.kill_switch
+              }
+              openStrategies={() => go("Marketplace", "instances")}
+            />
+          ) : (
+            <>
+              <PaperRiskPanel />
+              <PaperPortfolio />
+              <button onClick={() => go("Marketplace", "instances")}>
+                Manage strategies
+              </button>
+            </>
+          ))}
+        {area === "Marketplace" && (
+          <>
+            <div className="subnav">
+              <button
+                aria-pressed={view !== "instances"}
+                onClick={() => setView("")}
+              >
+                Browse algorithms
+              </button>
+              <button
+                aria-pressed={view === "instances"}
+                onClick={() => setView("instances")}
+              >
+                My strategies
+              </button>
+            </div>
+            {view === "instances" ? (
+              <MyStrategies
+                onCompare={(id, otherId, mode) => {
+                  setSeed({ id, otherId, mode });
+                  go("Risk Desk", "compare");
+                }}
+              />
+            ) : (
+              <Marketplace onCompare={compare} />
+            )}
+          </>
+        )}
+        {area === "Trading Bot" && <TradingBot onCompare={compare} />}
+        {area === "Activity" && (
+          <>
+            <div className="subnav">
+              <button
+                aria-pressed={view !== "settings"}
+                onClick={() => setView("")}
+              >
+                Audit log
+              </button>
+              <button
+                aria-pressed={view === "settings"}
+                onClick={() => setView("settings")}
+              >
+                Controls
+              </button>
+            </div>
+            {view === "settings" ? settingsPanel : <Audit />}
+          </>
+        )}
+      </main>
     </div>
   );
 }

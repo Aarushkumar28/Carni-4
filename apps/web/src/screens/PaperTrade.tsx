@@ -1,3 +1,4 @@
+import { usePaperRisk } from "../api/usePaperRisk";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -27,14 +28,6 @@ const status: Record<string, string> = {
 
 function asOf(ts: number) {
   return utc(new Date(ts * TIME_UNITS.millisecondsPerSecond).toISOString());
-}
-
-function usePaperRisk() {
-  return useQuery({
-    queryKey: [...PAPER_QUERY, "risk"],
-    queryFn: ({ signal }) => paperApi.risk(signal),
-    refetchInterval: PAPER_UI.riskPollMs,
-  });
 }
 
 export function PaperRiskPanel() {
@@ -70,7 +63,12 @@ export function PaperRiskPanel() {
       {report && (
         <>
           <div className="risk-lead">
-            <span className="muted">Expected shortfall (95%)</span>
+            <span
+              className="muted"
+              title="Average loss in the worst 5% of 2-day scenarios"
+            >
+              Expected tail loss (95%)
+            </span>
             <strong className="big-number">
               {money(report.es95, PAPER_UI.currencyDigits)}
             </strong>
@@ -299,7 +297,7 @@ export function PaperTrade({
           {checked && (
             <Panel title="Guardian preflight">
               <p>
-                Expected shortfall (95%){" "}
+                Expected tail loss (95%){" "}
                 {money(checked.quote.es_before, PAPER_UI.currencyDigits)} to{" "}
                 {money(checked.quote.es_after, PAPER_UI.currencyDigits)}{" "}
                 <SignedDelta

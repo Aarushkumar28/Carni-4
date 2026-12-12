@@ -527,7 +527,7 @@ function StrategyDetail({
   return (
     <>
       <section className="panel">
-        <p className="eyebrow">Fictional marketplace strategy</p>
+        <p className="eyebrow">Marketplace strategy</p>
         <h3>{strategy.name}</h3>
         <p className="muted">
           {strategy.category} · {strategy.instrument} perpetual ·{" "}
@@ -601,7 +601,7 @@ export function Marketplace({
     );
   return (
     <section className="panel market-table">
-      <p>Fictional demonstration algorithms · Historical Backtest</p>
+      <p>Strategy directory</p>
       {catalog.data.items.length === ZERO ? (
         <p role="status">No marketplace strategies available.</p>
       ) : (
@@ -629,7 +629,7 @@ export function Marketplace({
                 <td>
                   {item.backtest
                     ? rate.format(item.backtest.total_return)
-                    : "Not backtested"}
+                    : "Run a backtest"}
                 </td>
                 <td>
                   {item.backtest
