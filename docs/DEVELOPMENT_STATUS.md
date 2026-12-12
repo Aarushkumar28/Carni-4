@@ -20,7 +20,7 @@ The optional Render image serves the same browser and API from one process. A Fr
 
 The website uses an editorial light palette, on-device serif headings, and separate paper and replay navigation groups. Charts follow the new palette. Chrome verified the marked portfolio, a new manual simulated fill in Trade, Guardian’s updated ES95 on the same candle, and the independent replay line chart with daily markers. The frontend suite also validates the new contrast tokens and sub-cent fee display.
 
-Deployment is paused. The Free Blueprint remains on `codex/phase5-render-demo` for future use. The [beginner’s team guide](TEAM_GUIDE.md) explains the screens and demo flow.
+The [public Render demo](https://guardian-paper-demo.onrender.com/) went live on 12 December 2026 from `c62a6fa` on `codex/phase5-render-demo`. The Singapore Free service serves the redesigned dashboard and same-origin API. The public health check reported a warm simulated replay with suggest enforcement. Chrome rendered the replay price line, current positions and order preflight with its event stream connected. The hosted dataset catalog starts empty and the paper account is shared and disposable. The [beginner’s team guide](TEAM_GUIDE.md) explains the screens and demo flow.
 
 ## Archived Phase 4 checkpoint
 

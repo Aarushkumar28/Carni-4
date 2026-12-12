@@ -7,14 +7,13 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { PricePoint } from "../api/types";
-import { CHART, CHART_COLORS, ZERO, TIME_UNITS } from "../constants";
+import { CHART_COLORS, ZERO, TIME_UNITS } from "../constants";
 export function PriceChart({ points }: { points: PricePoint[] }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!host.current || !points.length) return;
     const chart = createChart(host.current, {
       autoSize: true,
-      height: CHART.height + CHART.height,
       layout: {
         background: { type: ColorType.Solid, color: CHART_COLORS.background },
         textColor: CHART_COLORS.text,

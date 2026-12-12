@@ -840,13 +840,23 @@ main[data-stale="true"] .panel {
 }
 
 .price-chart {
-  width: 100%;
-  min-height: 380px;
+  height: 380px;
 }
 
 .equity-chart {
+  height: 12rem;
+}
+
+/* The widget resizes from its host. Its canvas table must not size the host. */
+.price-chart,
+.equity-chart {
   width: 100%;
-  min-height: 12rem;
+  overflow: hidden;
+}
+
+.tv-lightweight-charts :is(th, td) {
+  padding: 0;
+  border: 0;
 }
 
 .market-results {
