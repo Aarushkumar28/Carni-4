@@ -11,12 +11,13 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
 
-from guardian_api.backtest import ExecutionConfig, fill_price
+from guardian_api.backtest import Account, ExecutionConfig, fill_price
 from guardian_api.contracts import RequestModel
 from guardian_api.desk import Desk, DeskError, identifier
 from guardian_api.historical_paper import PaperDesk, account_view, current_session
 from guardian_api.market_data import Contract
 from guardian_api.paper_storage import ACCOUNT_ID, LIVE_MODE, STEP, dump
+from guardian_api.strategy_registry import resolve, strategy_ids
 from guardian_risk.context import DEFAULT_HORIZON_DAYS, DEFAULT_K, synthetic_history
 from guardian_risk.ledger import MANUAL_STRATEGY_ID
 from guardian_risk.models import Instrument, InstrumentKind, MarketState, Position
@@ -323,6 +324,58 @@ def place_order(paper: PaperDesk, desk: Desk, order: ManualOrder) -> tuple[dict[
         return result, False
 
 
+class MarketplaceFitIntent(RequestModel):
+    strategy_id: str
+    allocated_capital: float = Field(ge=1, le=50_000, allow_inf_nan=False)
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+def marketplace_fit(
+    book: PaperBook, symbol: str, config: ExecutionConfig, base: RiskSnapshot | None
+) -> dict[str, Any]:
+    """Estimate incremental ES if a fresh instance opens one target-sized long."""
+    start = config.initial_capital
+    result = {
+        "simulated": True,
+        "snapshot_id": book.revision,
+        "allocated_capital": start,
+        "unallocated": book.account["unallocated"],
+        "can_reserve": start <= book.account["unallocated"],
+        "limit": book.budget,
+        "market_as_of": book.session["cursor"] if book.session and book.market else None,
+    }
+    if book.unavailable or book.market is None or base is None:
+        return {**result, "status": book.unavailable or "paper_market_waiting"}
+    contract = book.contracts.get(symbol)
+    if contract is None:
+        return {**result, "status": "market_not_in_session"}
+    mark = book.market.spot[contract.underlying]
+    price = fill_price(mark, contract.tick, "buy", config.slippage_bps)
+    contracts = Account(start).size(
+        contract, price, start, config.allocation, config.fee_bps / 10000
+    )
+    if not contracts:
+        return {**result, "status": "below_minimum_lot"}
+    candidate = Position(
+        strategy_id="marketplace-preview",
+        instrument=instrument(contract),
+        size=contracts,
+        avg_price=price,
+    )
+    after = assess(book, [*book.positions, candidate], base.context.scenarios)
+    if not after.report.coverage_valid:
+        return {**result, "status": "insufficient_stress_coverage"}
+    return {
+        **result,
+        "status": "estimated",
+        "es_before": base.report.es95,
+        "es_after": after.report.es95,
+        "delta_usd": after.report.es95 - base.report.es95,
+        "contracts": contracts,
+        "notional": contracts * contract.multiplier * mark,
+    }
+
+
 def unified_paper_router(paper: PaperDesk) -> APIRouter:
     routes = APIRouter(prefix="/paper-portfolio", tags=["Unified paper portfolio"])
 
@@ -330,6 +383,29 @@ def unified_paper_router(paper: PaperDesk) -> APIRouter:
     def risk() -> dict[str, Any]:
         with paper.store.open() as db:
             return risk_view(read_book(db, int(datetime.now(UTC).timestamp())))
+
+    def fit_snapshot() -> tuple[PaperBook, RiskSnapshot | None]:
+        with paper.store.open() as db:
+            book = read_book(db, int(datetime.now(UTC).timestamp()))
+        base = assess(book, book.positions) if book.market and not book.unavailable else None
+        return book, base
+
+    @routes.get("/marketplace-fit")
+    def marketplace_fit_defaults() -> dict[str, Any]:
+        book, base = fit_snapshot()
+        items = {}
+        for strategy_id in strategy_ids():
+            rule, config, _ = resolve(strategy_id)
+            items[strategy_id] = marketplace_fit(book, rule.spec.instrument, config, base)
+        return {"simulated": True, "items": items}
+
+    @routes.post("/marketplace-fit")
+    def marketplace_fit_selected(intent: MarketplaceFitIntent) -> dict[str, Any]:
+        rule, config, _ = resolve(
+            intent.strategy_id, {**intent.config, "initial_capital": intent.allocated_capital}
+        )
+        book, base = fit_snapshot()
+        return marketplace_fit(book, rule.spec.instrument, config, base)
 
     @routes.post("/preflight")
     def preflight(intent: ManualIntent, request: Request) -> dict[str, Any]:

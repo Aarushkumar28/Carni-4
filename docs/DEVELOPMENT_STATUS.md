@@ -140,3 +140,13 @@ The approved Phase 2 brief prioritized marketplace operations and historical pap
 The local frontend now opens on Risk Desk with four primary areas. Marketplace contains strategy subscriptions and session management. Trading Bot retains the rule editor. Activity provides audit and enforcement controls. The top bar reads the paper portfolio’s own observed BTC and ETH marks, labels the session source and provides a Paper disclosure and a persistent kill-switch shortcut. The paper feed supplies no options IV. All accounting and risk amounts remain in USD.
 
 This checkpoint changes presentation and navigation only. The four-area shell supersedes the earlier sixteen-screen walkthrough. Existing HTTP contracts and risk formulas are preserved. Marketplace performance and fit are P2, shared exposure and scenario science are P3, the Aman risk and bot workflows are P4, and intervention automation, data fallback and deployment are P5.
+
+## AlgoHub redesign · P2 Marketplace checkpoint
+
+The four-area shell has a dark ticker and a warm, light workspace with sans-serif type. Marketplace shows the latest measured return, maximum drawdown, sampled equity and quoted backtest dates. The strategy detail checks a proposed allocation before handing off to the existing paper subscription flow. The paper account is the source of all fit estimates. No risk engine formulas or strategy defaults changed.
+
+`uv run python scripts/seed_marketplace.py --database data/market.db` computed four default backtests over 12 September to 11 December 2026 UTC, using 25,920 finalized Delta India five-minute candles per run. Local results were AlphaTrend BTC −12.11% return / 13.63% maximum drawdown, AlphaTrend ETH −11.54% / 15.06%, BTC Momentum −5.06% / 6.51%, and BTC Mean Reversion −18.55% / 18.79%. The simulator included fees and slippage. In the recorded paper account, the AlphaTrend ETH preview moved expected tail loss from $302.04 to $429.51 with $10,000 in paper capital. The check reserved no funds.
+
+The local directory covers four implemented strategies. Public hosting and bootstrapping the deployed dataset are scheduled for the deployment phase. Shared exposure science and the options-versus-trend demo are scheduled for later phases.
+
+`make check` passed with 307 Python tests and 42 frontend tests. Two opt-in Python cases were skipped. Chrome verified the directory sparklines, saved backtest, fit reconciliation and successful simulated subscription on a copy of the paper account.

@@ -76,6 +76,8 @@ export type PreviousRun = {
   end: number;
   total_return: number;
   max_drawdown: number;
+  dataset_id?: string;
+  sparkline?: EquityPoint[];
 };
 
 export type Backtest = {
@@ -116,7 +118,52 @@ export const MARKET_UI = {
   percentDigits: 2,
 };
 
+export type FitIntent = {
+  strategy_id: string;
+  allocated_capital: number;
+  config: BacktestConfig;
+};
+
+type FitAccount = {
+  snapshot_id: string;
+  allocated_capital: number;
+  unallocated: number;
+  can_reserve: boolean;
+  limit: number;
+  market_as_of: number | null;
+};
+
+export type BookFit = FitAccount &
+  (
+    | {
+        status: "estimated";
+        es_before: number;
+        es_after: number;
+        delta_usd: number;
+        contracts: number;
+        notional: number;
+      }
+    | {
+        status:
+          | "paper_session_required"
+          | "paper_market_waiting"
+          | "paper_quote_stale"
+          | "market_not_in_session"
+          | "below_minimum_lot"
+          | "insufficient_stress_coverage";
+      }
+  );
+
 export const marketplace = {
+  fits: (signal?: AbortSignal) =>
+    request<{ items: Record<string, BookFit> }>(
+      "/paper-portfolio/marketplace-fit",
+      undefined,
+      "GET",
+      signal,
+    ),
+  fit: (body: FitIntent) =>
+    request<BookFit>("/paper-portfolio/marketplace-fit", body),
   catalogue: (signal?: AbortSignal) =>
     request<{ items: Strategy[] }>("/marketplace", undefined, "GET", signal),
   detail: (id: string, signal?: AbortSignal) =>

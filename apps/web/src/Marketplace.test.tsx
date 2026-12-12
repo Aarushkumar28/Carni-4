@@ -86,6 +86,32 @@ function network(reject: boolean) {
     if (path === "/api/marketplace")
       return response({ simulated: true, items: [strategy] });
     if (path === "/api/marketplace/alpha-trend-btc") return response(detail);
+    if (path === "/api/paper-portfolio/risk")
+      return response({ simulated: true, snapshot_id: "book" });
+    if (path.endsWith("/marketplace-fit")) {
+      const input = init?.body
+        ? JSON.parse(String(init.body))
+        : { allocated_capital: 10000 };
+      const fit = {
+        simulated: true,
+        status: "estimated",
+        snapshot_id: "book",
+        es_before: 100,
+        es_after: 220,
+        delta_usd: 120,
+        limit: 2500,
+        contracts: 25,
+        notional: 2500,
+        allocated_capital: input.allocated_capital,
+        unallocated: 50000,
+        can_reserve: input.allocated_capital <= 50000,
+      };
+      return response(
+        init?.method === "POST"
+          ? fit
+          : { simulated: true, items: { "alpha-trend-btc": fit } },
+      );
+    }
     if (path.endsWith("/subscriptions") && init?.method === "POST") {
       const input = JSON.parse(String(init.body)) as {
         allocated_capital: number;
@@ -189,14 +215,29 @@ it("subscribes using backend-reserved capital and reports insufficient capital",
     await screen.findByRole("button", { name: "View strategy AlphaTrend BTC" }),
   );
   const capital = await screen.findByLabelText("Paper capital (USD)");
-  const button = screen.getByRole("button", { name: /^Subscribe$/ });
+  expect(screen.queryByRole("button", { name: /^Subscribe$/ })).toBeNull();
   fireEvent.change(capital, { target: { value: "50001" } });
-  fireEvent.click(button);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check fit with my book" }),
+  );
   expect(
     await screen.findByText(/exceeds unallocated paper capital/),
   ).toBeTruthy();
+  expect(
+    (screen.getByRole("button", { name: /^Subscribe$/ }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
   fireEvent.change(capital, { target: { value: "10000" } });
-  fireEvent.click(button);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check fit with my book" }),
+  );
+  expect(await screen.findByText("$100.00 → $220.00")).toBeTruthy();
+  fireEvent.change(capital, { target: { value: "9000" } });
+  expect(screen.queryByRole("button", { name: /^Subscribe$/ })).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check fit with my book" }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /^Subscribe$/ }));
   expect(await screen.findByText(/allocated. Open My Strategies/)).toBeTruthy();
   expect(fetch.mock.calls.some(([path]) => path.endsWith("/backtests"))).toBe(
     false,

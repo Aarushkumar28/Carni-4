@@ -25,6 +25,7 @@ from guardian_api.market_data import (
 from guardian_api.strategy_registry import definitions, resolve, strategy_ids
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+SPARKLINE_LIMIT = 90
 RUN_SERIES = ("equity", "signals", "orders", "fills", "trades")
 
 
@@ -84,6 +85,13 @@ def verified_dataset(
     return contract, bars
 
 
+def equity_samples(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sample at most 90 evenly spaced closes, including both endpoints."""
+    count = min(len(history), SPARKLINE_LIMIT)
+    indexes = [index * (len(history) - 1) // max(1, count - 1) for index in range(count)]
+    return [{"ts": history[i]["ts"], "equity": history[i]["equity"]} for i in indexes]
+
+
 def latest_results(store: MarketStore) -> dict[str, Any]:
     """Read the last computed result for each listing, including Phase 1 runs."""
     results: dict[str, Any] = {}
@@ -91,6 +99,8 @@ def latest_results(store: MarketStore) -> dict[str, Any]:
         with closing(store.connect(read_only=True)) as db:
             for (packed,) in db.execute("SELECT body FROM backtests ORDER BY rowid DESC"):
                 run = json.loads(gzip.decompress(packed))
+                if run["strategy_id"] in results or run["strategy_id"] not in strategy_ids():
+                    continue
                 results.setdefault(
                     run["strategy_id"],
                     {
@@ -99,6 +109,8 @@ def latest_results(store: MarketStore) -> dict[str, Any]:
                         "end": run["end"],
                         "total_return": run["metrics"]["total_return"],
                         "max_drawdown": run["metrics"]["max_drawdown"],
+                        "dataset_id": run["dataset_id"],
+                        "sparkline": equity_samples(run["equity"]),
                     },
                 )
                 if len(results) == len(strategy_ids()):

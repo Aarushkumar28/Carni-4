@@ -102,3 +102,37 @@ def test_manual_and_strategy_fills_share_one_portfolio(tmp_path: Path) -> None:
 
     with TestClient(create_app(settings, catalog=Catalog(k=120))) as reopened:
         assert reopened.get("/paper-portfolio/risk").json() == final
+
+
+def test_marketplace_fit_uses_current_book_without_reserving_capital(tmp_path: Path) -> None:
+    settings, datasets = fixture(tmp_path)
+    path = "/paper-portfolio/marketplace-fit"
+    intent = {"strategy_id": "alpha-trend-btc", "allocated_capital": 10000, "config": {}}
+    with TestClient(create_app(settings, catalog=Catalog(k=20))) as client:
+        assert post(client, path, intent)["status"] == "paper_session_required"
+        session = post(
+            client, "/historical-paper/sessions", {"datasets": datasets, "start": START, "end": END}
+        )
+        post(
+            client,
+            "/historical-paper/session/control",
+            {
+                "action": "step",
+                "session_id": session["id"],
+                "cursor": session["cursor"],
+                "count": 1,
+            },
+        )
+        before = client.get("/paper-portfolio/risk").json()
+        card = client.get(path).json()["items"]["alpha-trend-btc"]
+        detail = post(client, path, intent)
+        assert card == detail
+        assert detail["status"] == "estimated"
+        assert detail["snapshot_id"] == before["snapshot_id"]
+        assert detail["es_before"] == before["report"]["es95"]
+        assert detail["delta_usd"] == detail["es_after"] - detail["es_before"] > 0
+        assert detail["notional"] > 0
+        larger = post(client, path, {**intent, "allocated_capital": 20000})
+        assert larger["delta_usd"] > detail["delta_usd"]
+        assert client.get("/paper-portfolio/risk").json() == before
+        assert client.get("/historical-paper/subscriptions").json()["items"] == []

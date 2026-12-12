@@ -391,3 +391,9 @@ Use `mode: "live"` with `/intelligence/eligible`, `/intelligence/pair`, or `/int
 ## Phase 5 unified paper portfolio
 
 Use `/paper-portfolio/risk`, `/paper-portfolio/preflight` and `/paper-portfolio/orders` for the shared observed-market account. The revision changes when a strategy or manual fill is recorded, the market advances, or free capital changes. A stale order returns `409 snapshot_changed`. The existing replay `/portfolio`, `/preflight` and `/paper-orders` keep their independent synthetic meaning. [Request fields and accounting](paper-portfolio.md#http-and-persistence)
+
+### Marketplace fit and compact performance (AlgoHub P2)
+
+`GET /marketplace` adds `dataset_id` and `sparkline` to each saved backtest summary. The latter contains up to 90 persisted `{ts, equity}` marks, including the last close. Existing fields remain compatible.
+
+`GET /paper-portfolio/marketplace-fit` returns default estimates keyed by strategy ID. `POST /paper-portfolio/marketplace-fit` accepts `strategy_id`, `allocated_capital` and optional strategy `config` for an advisory pre-subscription estimate. Both are read-only and labelled simulated. Results include snapshot ID, quoted time, available capital and whether the reservation would fit. When priced, they also include before and after ES95, incremental dollars, limit, lots and notional. Without sufficient inputs the response carries a status and omits the estimates. The subscription endpoint retains atomic capital validation.

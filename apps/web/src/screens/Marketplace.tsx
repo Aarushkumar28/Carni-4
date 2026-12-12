@@ -5,13 +5,16 @@ import {
   MARKET_UI,
   fetchBacktestResult,
   type Result,
+  type BookFit,
+  type FitIntent,
   type Backtest,
   type BacktestConfig,
   type BacktestInput,
   type MarketData,
   type Metrics,
 } from "../api/marketplace";
-import { paperApi, PAPER_QUERY } from "../api/paper";
+import { usePaperRisk } from "../api/usePaperRisk";
+import { paperApi, PAPER_QUERY, PAPER_UI } from "../api/paper";
 import { ActionError, Failure, Loading } from "../components/DeskUI";
 import { EquityCurve } from "../components/EquityCurve";
 import { ONE, PERCENT, TIME_UNITS, ZERO } from "../constants";
@@ -260,6 +263,35 @@ function ConfigFields({
     ));
 }
 
+const fitStatus = {
+  paper_session_required:
+    "Start a paper session in My strategies to estimate the risk change.",
+  paper_market_waiting:
+    "Advance the paper session to get its first finalized price.",
+  paper_quote_stale: "Wait for the live feed to refresh its prices.",
+  market_not_in_session: "This instrument is missing from the current session.",
+  below_minimum_lot:
+    "This allocation is below the minimum order size. Increase the capital or target allocation.",
+  insufficient_stress_coverage: "The scenario set needs more stress coverage.",
+};
+
+function FitChip({ fit }: { fit: BookFit }) {
+  if (fit.status !== "estimated")
+    return (
+      <span className="fit-chip" title={fitStatus[fit.status]}>
+        Fit unavailable
+      </span>
+    );
+  const delta = fit.delta_usd;
+  return (
+    <span className={`fit-chip ${fit.es_after > fit.limit ? "fit-over" : ""}`}>
+      {currency.format(Math.abs(delta)) === currency.format(ZERO)
+        ? "No change in tail loss"
+        : `${delta > ZERO ? "Adds" : "Cuts"} ${currency.format(Math.abs(delta))} tail loss`}
+    </span>
+  );
+}
+
 function SubscriptionForm({
   id,
   defaults,
@@ -268,35 +300,64 @@ function SubscriptionForm({
   defaults: BacktestConfig;
 }) {
   const queries = useQueryClient();
+  const risk = usePaperRisk();
   const [error, setError] = useState<unknown>(null);
   const [validation, setValidation] = useState("");
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
-  async function subscribe(event: FormEvent<HTMLFormElement>) {
+  const [review, setReview] = useState<{ intent: FitIntent; fit: BookFit }>();
+  const changedBook = Boolean(
+    review &&
+    risk.data &&
+    (risk.data.snapshot_id !== review.fit.snapshot_id ||
+      (review.fit.status === "estimated" && !!risk.data.quote_status)),
+  );
+
+  async function check(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setError(null);
     setValidation("");
     setConfirmation("");
+    setReview(undefined);
+    let config: BacktestConfig;
+    try {
+      config = readConfig(form);
+    } catch (err) {
+      setValidation(
+        err instanceof Error ? err.message : "Check strategy parameters.",
+      );
+      return;
+    }
+    const intent = {
+      strategy_id: id,
+      allocated_capital: Number(form.get("capital")),
+      config,
+    };
     setPending(true);
     try {
-      let config: BacktestConfig;
-      try {
-        config = readConfig(form);
-      } catch (err) {
-        setValidation(
-          err instanceof Error ? err.message : "Check strategy parameters.",
-        );
-        return;
-      }
+      const fit = await marketplace.fit(intent);
+      await queries.invalidateQueries({ queryKey: [...PAPER_QUERY, "risk"] });
+      setReview({ intent, fit });
+    } catch (err) {
+      setError(err);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function subscribe() {
+    if (!review?.fit.can_reserve || pending || changedBook) return;
+    setError(null);
+    setPending(true);
+    try {
       const created = await paperApi.subscribe({
-        strategy_id: id,
-        allocated_capital: Number(form.get("capital")),
-        config,
+        ...review.intent,
         request_id: requestId,
       });
       setRequestId(crypto.randomUUID());
+      setReview(undefined);
       setConfirmation(
         `${currency.format(created.allocated_capital)} allocated. Open My Strategies to start.`,
       );
@@ -311,9 +372,16 @@ function SubscriptionForm({
     }
   }
   return (
-    <section className="panel">
-      <h3>Subscribe with paper capital</h3>
-      <form onSubmit={(event) => void subscribe(event)}>
+    <section className="panel" aria-labelledby="subscription-title">
+      <h3 id="subscription-title">Check before subscribing</h3>
+      <form
+        onSubmit={(event) => void check(event)}
+        onChange={() => {
+          setReview(undefined);
+          setError(null);
+          setConfirmation("");
+        }}
+      >
         <fieldset disabled={pending} className="market-fieldset">
           <legend>Strategy instance</legend>
           <div className="form-grid">
@@ -331,12 +399,75 @@ function SubscriptionForm({
             <ConfigFields defaults={defaults} subscription />
           </div>
           <p className="muted">
-            The strategy uses the current paper session when you start it in My
-            Strategies.
+            See what a new position at the target size could add to your current
+            paper portfolio. Subscribing reserves paper capital. Start the
+            strategy separately in My strategies.
           </p>
-          <button type="submit">Subscribe</button>
+          <button className="primary" type="submit">
+            {review ? "Recheck fit" : "Check fit with my book"}
+          </button>
         </fieldset>
       </form>
+      {review && (
+        <div className="fit-review">
+          <FitChip fit={review.fit} />
+          {changedBook && (
+            <p role="status">
+              Your paper book has changed. Check again before subscribing.
+            </p>
+          )}
+          {!review.fit.can_reserve && (
+            <p role="alert">
+              That amount exceeds unallocated paper capital (
+              {currency.format(review.fit.unallocated)} available).
+            </p>
+          )}
+          {review.fit.status === "estimated" ? (
+            <>
+              <dl className="market-metrics">
+                <div>
+                  <dt>Expected tail loss (95%)</dt>
+                  <dd>
+                    {currency.format(review.fit.es_before)} →{" "}
+                    {currency.format(review.fit.es_after)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Paper risk limit</dt>
+                  <dd>{currency.format(review.fit.limit)}</dd>
+                </div>
+                <div>
+                  <dt>Illustrative position</dt>
+                  <dd>
+                    {number(review.fit.contracts)} contracts ·{" "}
+                    {currency.format(review.fit.notional)}
+                  </dd>
+                </div>
+              </dl>
+              <p className="muted">
+                Same two-day scenarios as Risk Desk. This assumes a fresh long
+                entry, regardless of the next signal.
+              </p>
+              {review.fit.market_as_of != null && (
+                <p className="muted">
+                  Paper prices as of {timestamp(review.fit.market_as_of)}
+                </p>
+              )}
+            </>
+          ) : (
+            <p>{fitStatus[review.fit.status]}</p>
+          )}
+          <button
+            type="button"
+            disabled={pending || changedBook || !review.fit.can_reserve}
+            onClick={() => void subscribe()}
+          >
+            {review.fit.status === "estimated"
+              ? "Subscribe"
+              : "Subscribe without risk estimate"}
+          </button>
+        </div>
+      )}
       {validation && <p role="alert">{validation}</p>}
       {error != null && <ActionError error={error} />}
       {confirmation && <p role="status">{confirmation}</p>}
@@ -585,6 +716,14 @@ export function Marketplace({
     queryKey: ["marketplace"],
     queryFn: ({ signal }) => marketplace.catalogue(signal),
   });
+  const risk = usePaperRisk();
+  const snapshotId = risk.data?.snapshot_id;
+  const fits = useQuery({
+    queryKey: [...PAPER_QUERY, "marketplace-fit", snapshotId],
+    queryFn: ({ signal }) => marketplace.fits(signal),
+    enabled: !selected && !!snapshotId && !risk.error,
+    refetchInterval: PAPER_UI.riskPollMs,
+  });
   if (selected)
     return (
       <>
@@ -600,8 +739,16 @@ export function Marketplace({
       <Failure error={catalog.error} retry={() => void catalog.refetch()} />
     );
   return (
-    <section className="panel market-table">
-      <p>Strategy directory</p>
+    <section className="panel market-table market-directory">
+      <div className="market-directory-heading">
+        <div>
+          <h3>Strategy directory</h3>
+          <p className="muted">
+            Simulated execution on observed Delta India candles. Fit shows a
+            hypothetical opening at each strategy’s default size.
+          </p>
+        </div>
+      </div>
       {catalog.data.items.length === ZERO ? (
         <p role="status">No marketplace strategies available.</p>
       ) : (
@@ -611,25 +758,48 @@ export function Marketplace({
               <th>Algorithm</th>
               <th>Category</th>
               <th>Market</th>
-              <th>Interval</th>
+              <th>Backtested equity</th>
               <th>Return</th>
               <th>Max drawdown</th>
               <th>Backtest period (UTC)</th>
-              <th>Subscription</th>
+              <th>Fit with your book</th>
               <th>Details</th>
             </tr>
           </thead>
           <tbody>
             {catalog.data.items.map((item) => (
               <tr key={item.strategy_id}>
-                <th scope="row">{item.name}</th>
+                <th scope="row">
+                  {item.name}
+                  <small>
+                    Guardian Research{item.subscribed ? " · Subscribed" : ""}
+                  </small>
+                </th>
                 <td>{item.category}</td>
                 <td>{item.instrument}</td>
-                <td>{item.resolution}</td>
                 <td>
-                  {item.backtest
-                    ? rate.format(item.backtest.total_return)
-                    : "Run a backtest"}
+                  {item.backtest?.sparkline?.length ? (
+                    <EquityCurve compact points={item.backtest.sparkline} />
+                  ) : (
+                    <span className="muted">No equity series</span>
+                  )}
+                </td>
+                <td>
+                  {item.backtest ? (
+                    <span
+                      className={
+                        item.backtest.total_return < ZERO
+                          ? "negative"
+                          : item.backtest.total_return > ZERO
+                            ? "positive"
+                            : undefined
+                      }
+                    >
+                      {rate.format(item.backtest.total_return)}
+                    </span>
+                  ) : (
+                    "Run a backtest"
+                  )}
                 </td>
                 <td>
                   {item.backtest
@@ -641,7 +811,16 @@ export function Marketplace({
                     ? `${iso(item.backtest.start).split("T").shift()} – ${iso(item.backtest.end).split("T").shift()}`
                     : "—"}
                 </td>
-                <td>{item.subscribed ? "Subscribed" : "Available"}</td>
+                <td>
+                  <MarketplaceFitCell
+                    fit={
+                      fits.error || risk.error
+                        ? undefined
+                        : fits.data?.items[item.strategy_id]
+                    }
+                    loading={risk.isPending || fits.isFetching}
+                  />
+                </td>
                 <td>
                   <button
                     type="button"
@@ -656,6 +835,36 @@ export function Marketplace({
           </tbody>
         </table>
       )}
+      <a className="market-chart-credit muted" href="/chart-license.txt">
+        Lightweight Charts™ license and attribution
+      </a>
+      <a
+        className="market-chart-credit muted"
+        href="https://www.tradingview.com/?utm_medium=lwc-link&utm_campaign=lwc-chart"
+      >
+        Charts by TradingView
+      </a>
     </section>
+  );
+}
+
+function MarketplaceFitCell({
+  fit,
+  loading,
+}: {
+  fit?: BookFit;
+  loading: boolean;
+}) {
+  if (fit)
+    return (
+      <>
+        <FitChip fit={fit} />
+        <small>{currency.format(fit.allocated_capital)} paper capital</small>
+      </>
+    );
+  return (
+    <span className="muted">
+      {loading ? "Checking fit…" : "Open a strategy to check fit"}
+    </span>
   );
 }

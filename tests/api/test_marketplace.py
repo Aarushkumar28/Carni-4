@@ -128,3 +128,23 @@ def test_marketplace_rejects_incomplete_and_handles_empty_catalog(tmp_path: Path
         )
         assert response.status_code == 422
         assert response.json()["code"] == "incomplete_dataset"
+
+
+def test_catalogue_sparkline_uses_persisted_equity(tmp_path: Path) -> None:
+    market = tmp_path / "market.db"
+    dataset = load_fixture(market)
+    settings = Settings(
+        _env_file=None, GUARDIAN_DB_PATH=tmp_path / "desk.db", GUARDIAN_MARKET_DB_PATH=market
+    )
+    with TestClient(create_app(settings, catalog=Catalog(k=20))) as client:
+        run = client.post(
+            "/marketplace/alpha-trend-btc/backtests",
+            json={"dataset_id": dataset, "config": {"fast": 2, "slow": 3}},
+        ).json()
+        result = client.get("/marketplace").json()["items"][0]["backtest"]
+        assert result["dataset_id"] == dataset
+        assert result["sparkline"][-1] == {
+            "ts": run["end"],
+            "equity": run["metrics"]["ending_equity"],
+        }
+        assert result["total_return"] == run["metrics"]["total_return"]

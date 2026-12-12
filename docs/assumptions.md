@@ -678,3 +678,9 @@ liquidation are excluded. See [paper execution and quantitative methodology](his
 ## Phase 3 observed-return analysis
 
 Time alignment uses complete UTC buckets, no zero-filling, and a 30-pair engineering threshold. The descriptive matrix exposes per-cell sample sizes. The custom builder allows long-only versioned declarations and excludes intra-instance external cash transfers. See [Phase 3 quantitative methodology](strategy-intelligence.md#returns-correlation-and-overlap).
+
+## AlgoHub P2 Marketplace
+
+- The checkpoint uses the four versioned perpetual strategies already in the registry. Demo creator names are labels. Subscription badges reflect the current paper account. Aggregate subscriber counts require a multi-user Marketplace.
+- The initial comparison uses the latest common 90-day UTC window in the locally ingested complete Delta India datasets and the existing strategy defaults. Candles are observed. Orders, fees, slippage and equity are simulated. Funding is excluded. The directory displays the actual period of each latest saved backtest. Sparkline sampling retains both endpoints. Return and drawdown use the full equity series.
+- Fit uses each strategy's default paper capital and target allocation in the directory. The detail form uses the user's entered configuration. Fit assumes a fresh long position at the target size with the existing lot, slippage and fee sizing constraints. It measures incremental two-day ES95 on the current paper snapshot and its existing scenarios. It describes the opening exposure of these long/flat strategies. Strategy signals, holding periods and options exposure enter later phases.

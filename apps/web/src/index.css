@@ -1,24 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark;
-  --paper: #10151d;
-  --panel: #18202b;
-  --wash: #222d3a;
-  --ink: #edf2f8;
-  --muted: #a9b6c8;
-  --line: #303c4d;
-  --line-strong: #46576b;
-  --accent: #83b9ff;
-  --accent-wash: #213349;
-  --blue: #a1c8ff;
-  --blue-wash: #233750;
-  --positive: #82dbaf;
-  --positive-wash: #19372e;
-  --warning: #f3c471;
-  --warning-wash: #392e1b;
-  --negative: #ffa19f;
-  --negative-wash: #452d35;
+  color-scheme: light;
+  --paper: #f2f3f1;
+  --panel: #fdfefc;
+  --wash: #e9eeec;
+  --ink: #1f2b32;
+  --muted: #4e5d63;
+  --line: #d7dfdc;
+  --line-strong: #929f9d;
+  --accent: #23596c;
+  --accent-wash: #e6eff1;
+  --blue: #24566a;
+  --blue-wash: #e4eef2;
+  --positive: #246345;
+  --positive-wash: #e6f1e9;
+  --warning: #775021;
+  --warning-wash: #f6eddb;
+  --negative: #a23335;
+  --negative-wash: #f7e9e7;
   --serif: ui-sans-serif, system-ui, sans-serif;
   font:
     15px/1.5 ui-sans-serif,
@@ -566,7 +566,7 @@ tbody tr:last-child > * {
 }
 
 tbody tr:hover {
-  background: #202d3e;
+  background: #eff4f2;
 }
 
 small {
@@ -656,8 +656,8 @@ button.primary {
 }
 
 button.primary:hover:not(:disabled) {
-  background: #a1c8ff;
-  border-color: #a1c8ff;
+  background: #344751;
+  border-color: #344751;
 }
 
 button.danger {
@@ -1141,7 +1141,7 @@ footer {
   border-radius: 0.45rem;
   font: 800 1.2rem system-ui;
   background: #8cbfff;
-  color: #10151d;
+  color: #f2f3f1;
 }
 .terminal .brand h1 {
   font: 700 1.3rem system-ui;
@@ -1276,4 +1276,87 @@ footer {
 .terminal .state[aria-busy="true"] {
   background: linear-gradient(90deg, var(--panel), var(--wash), var(--panel));
   min-height: 4rem;
+}
+
+.terminal > header {
+  background: #202d33;
+  color: #f4f7f5;
+  border-color: #395052;
+}
+.terminal .brand-mark {
+  background: #dbe8e2;
+  color: #203530;
+}
+.terminal > header .ticker small {
+  color: #b9cdc7;
+}
+.terminal > header .source,
+.terminal > header .provenance summary,
+.terminal > header .account-actions > button {
+  background: #2c4146;
+  border-color: #526e70;
+  color: #f4f7f5;
+}
+.terminal .provenance > div {
+  color: var(--ink);
+}
+.terminal > nav {
+  background: #f8faf7;
+}
+.terminal .panel {
+  border-radius: 0.45rem;
+}
+.market-directory-heading {
+  padding: 0.25rem 0.4rem 0.8rem;
+}
+.market-directory-heading p {
+  margin-bottom: 0;
+}
+.market-table tbody th {
+  min-width: 11rem;
+}
+.market-table th,
+.market-table td {
+  vertical-align: middle;
+}
+.market-table th:last-child {
+  min-width: 8rem;
+}
+.equity-chart.sparkline {
+  width: 7.5rem;
+  height: 2.35rem;
+}
+.terminal .sparkline td {
+  padding: 0;
+  border: 0;
+}
+.fit-chip {
+  display: inline-block;
+  padding: 0.24rem 0.52rem;
+  border-radius: 0.25rem;
+  color: var(--blue);
+  background: var(--blue-wash);
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.fit-over {
+  background: var(--warning-wash);
+  color: var(--warning);
+}
+.fit-review {
+  padding: 1rem;
+  margin-top: 1rem;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+}
+.market-chart-credit {
+  display: inline-block;
+  font-size: 0.72rem;
+  margin: 0.6rem 0.4rem 0;
+}
+
+.market-table.market-directory {
+  max-height: none;
 }

@@ -17,13 +17,13 @@ export const PRESETS = [
 ] as const;
 export const CHART = { width: 800, height: 190, padding: 24 };
 export const CHART_COLORS = {
-  background: "#18202b",
-  text: "#a9b6c8",
-  grid: "#303c4d",
-  border: "#303c4d",
-  primary: "#83b9ff",
-  secondary: "#a1c8ff",
-  marker: "#edf2f8",
+  background: "#fdfefc",
+  text: "#4e5d63",
+  grid: "#d7dfdc",
+  border: "#d7dfdc",
+  primary: "#23596c",
+  secondary: "#24566a",
+  marker: "#1f2b32",
 };
 
 export const MAX_NOTE_LENGTH = 500;
