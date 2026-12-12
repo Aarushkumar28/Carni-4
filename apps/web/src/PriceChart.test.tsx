@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { PriceChart } from "./components/PriceChart";
@@ -52,4 +53,41 @@ it("uses a line with no OHLC fields, markers on daily points only, and cleans up
   view.unmount();
   expect(chart.detach).toHaveBeenCalled();
   expect(chart.remove).toHaveBeenCalled();
+});
+
+it("bounds auto-sized chart hosts and keeps table spacing off chart cells", () => {
+  const stylesheet = document.createElement("style");
+  stylesheet.textContent = readFileSync("src/index.css", "utf8").replace(
+    '@import "tailwindcss";',
+    "",
+  );
+  document.head.appendChild(stylesheet);
+  const fixture = document.createElement("div");
+  fixture.innerHTML = `
+    <div class="price-chart">
+      <div class="tv-lightweight-charts">
+        <table><tbody><tr><td id="chart-cell"></td></tr></tbody></table>
+      </div>
+    </div>
+    <div class="equity-chart"></div>
+    <table><tbody><tr><td id="data-cell"></td></tr></tbody></table>
+  `;
+  document.body.appendChild(fixture);
+  try {
+    expect(
+      getComputedStyle(fixture.querySelector(".price-chart")!).height,
+    ).toBe("380px");
+    expect(
+      getComputedStyle(fixture.querySelector(".equity-chart")!).height,
+    ).toBe("12rem");
+    expect(
+      getComputedStyle(fixture.querySelector("#chart-cell")!).paddingTop,
+    ).toBe("0px");
+    expect(
+      getComputedStyle(fixture.querySelector("#data-cell")!).paddingTop,
+    ).toBe("0.76rem");
+  } finally {
+    fixture.remove();
+    stylesheet.remove();
+  }
 });
